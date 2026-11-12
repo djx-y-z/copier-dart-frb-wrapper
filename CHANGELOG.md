@@ -1,3 +1,13 @@
+## [Unreleased]
+
+### Fixed
+
+- **The build hook gives up on a server that stops answering, and its process ends** (`template/hook/build.dart.jinja`, `template/test/hook/build_hook_test.dart.jinja`) — the hook's 20-second limit covered the connection alone: a server that accepted it and then sent nothing, or stopped partway through what it sent (the library, the checksums file, or the body of a 503), held the build until someone killed it. Each attempt now waits a minute for the answer and a minute for each piece of the body after it (`downloadStallTimeout`), on the library's download and the checksums' alike, and a stall is tried again like any other network failure, so with every attempt stalling the build gives up after some minutes rather than never. The client is closed with `force`. Measured: without it, a connection still waiting on a server that never answered kept alive the process of a build that had already given up, still there 36 seconds later when it was stopped; with it, the process ended in 32 ms. Tests hold both downloads to giving up on each kind of stall with every connection closed, and each fails on the hook without the limit or the `force` it checks.
+
+- **A certificate this machine does not trust stops the download at once, and the build says so** (`template/hook/build.dart.jinja`, `template/test/hook/build_hook_test.dart.jinja`) — every failure was tried again for a minute, a TLS certificate that cannot change between tries included, and the message then blamed the network. The hook now stops at the first `CERTIFICATE_VERIFY_FAILED` and names what usually causes one: something between the machine and GitHub, such as a proxy, answering with a certificate of its own, or a wrong certificate store or clock. Dart 3.10.3 reports it as a `HandshakeException` with that text, measured against a server with a self-signed certificate, which is also how the test checks it. Any other failure is still tried again.
+
+- **A cache entry is no longer vouched for while it is being replaced** (`template/hook/build.dart.jinja`, `template/test/hook/build_hook_test.dart.jinja`) — the native download cache and the web module's mark an entry complete only after a verified extraction, but an entry that had the marker and had lost a file kept it while the file was downloaded again: an interruption then left a cut-short file under a marker that said it was whole, and the next build took it as it was. `web/pkg/`'s version marker stayed the same way while its files were copied over. Both markers now go first. The `.zip` branch, which no release archive takes, is gone.
+
 ## [4.22.0] - 2026-11-12
 
 ### Changed
