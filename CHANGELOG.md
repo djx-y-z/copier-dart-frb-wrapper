@@ -20,6 +20,10 @@
 
 - **The tests and the release install their NDK in up to three tries** (`template/.github/workflows/test-reusable.yml.jinja`, `template/.github/workflows/build-{{ package_name }}.yml.jinja`, `template/test/scripts/android_ndk_test.dart.jinja`, `.github/workflows/test.yml`) — one try was all those steps had, and an NDK download has come back broken before. They are one step, which a test holds the same in both, and it names the NDK to cargo-ndk before the first try, while a failure still stops the step: an `exit 0` out of the loop skips any line after it, and cargo-ndk then takes the image's own NDK with nothing after it to notice.
 
+- **Two upstream updates in one release no longer write the same summary** (`template/scripts/src/update_changelog.dart.jinja`, `template/test/scripts/update_changelog_test.dart.jinja`) — each update keeps a bullet of its own under `#### Changed`, and two consecutive ones in a generated project wrote "The native update leaves the exposed protocol behavior unchanged" word for word, side by side, until someone merged them by hand before the release. The summary now names the version the update moves to: the prompt asks for it, and a summary that still lacks it gets "(<library> vX.Y.Z)" at its end. The earlier bullet is not replaced, as the Highlights line is: the material a run reads, and the paragraphs it appends on third-party crates and the minimum Rust version, cover its own range, so a bullet it replaced would speak for the whole release from part of it.
+
+- **The entry no longer names what the update script read or ran** (`template/scripts/src/update_changelog.dart.jinja`) — "out of reach in the scope map" and "`make codegen` produced no change" reached a pull request, and a reader of the CHANGELOG has neither. The prompt asks for what they establish instead: the reason the scope section gives for a file being out of reach, and whether the generated Dart bindings changed.
+
 ## [4.22.0] - 2026-11-12
 
 ### Changed
