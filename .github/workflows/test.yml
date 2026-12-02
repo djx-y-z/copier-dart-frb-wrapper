@@ -392,6 +392,7 @@ jobs:
             test/scripts/repo_protections_test.dart
             test/scripts/msrv_test.dart
             test/scripts/ai_client_test.dart
+            test/scripts/android_ndk_test.dart
             test/hook/build_hook_test.dart
           )
           # Rendered only where there are upstream crates to check.
