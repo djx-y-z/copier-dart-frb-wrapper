@@ -373,7 +373,14 @@ jobs:
           dart format --output=none --set-exit-if-changed hook test/hook \
             scripts/release.dart scripts/src/release.dart \
             ${integration[@]+"${integration[@]}"}
-          dart format scripts test/scripts
+          # The rest of the scripts and their tests, checked the same way since
+          # they were made format-clean: each unformatted line was a conflict
+          # of line breaks alone on every adoption, 12 of them in one. Where a
+          # line's length would depend on an answer (a name, a list of
+          # crates), the source routes it through a constant or pins the
+          # layout with a comment, so a project with other names lays it out
+          # the same; this render checks one set of names.
+          dart format --output=none --set-exit-if-changed scripts test/scripts test/platform
           dart analyze --fatal-infos test/scripts
           # The command-line scripts no test imports. Errors and warnings fail
           # here; their style is held to what the rest of scripts/ is held to,

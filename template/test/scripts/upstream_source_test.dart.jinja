@@ -954,9 +954,7 @@ void main() {
           ),
         ],
       }, vcsInfo: (dir) => vcs[dir]);
-      expect(crates, [
-        (name: 'upstream-traits', version: '0.6.0', dir: ''),
-      ]);
+      expect(crates, [(name: 'upstream-traits', version: '0.6.0', dir: '')]);
     });
 
     test('a git package, or one with no recorded path, is left out', () {
