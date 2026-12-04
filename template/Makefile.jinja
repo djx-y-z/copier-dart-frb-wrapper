@@ -20,6 +20,14 @@ FVM ?= fvm
 # and local codegen runs disagree.
 FRB_CODEGEN_VERSION ?= {{ frb_version | replace("^", "") }}
 
+# cargo-deny decides what `make rust-deny` and its CI job accept, so a
+# different version is a different policy: one release reported an `ignore`
+# entry as never encountered (a warning) while an older one still needed it to
+# pass. Pinned here, the one place it is named; `make setup-rust-tools`
+# replaces any other version and `make rust-deny` refuses one. Dependabot does
+# not read it; it moves by hand.
+CARGO_DENY_VERSION := 0.22.3
+
 # Arguments are passed via ARGS variable
 ARGS ?=
 
@@ -223,11 +231,12 @@ setup-rust-tools:
 		echo "cargo-audit already installed"; \
 	fi
 	@$(MAKE) setup-frb-codegen
-	@if ! command -v cargo-deny >/dev/null 2>&1; then \
-		echo "Installing cargo-deny..."; \
-		cargo install cargo-deny --locked; \
+	@INSTALLED="$$(cargo deny --version 2>/dev/null | awk '{print $$NF}')"; \
+	if [ "$$INSTALLED" = "$(CARGO_DENY_VERSION)" ]; then \
+		echo "cargo-deny $(CARGO_DENY_VERSION) already installed"; \
 	else \
-		echo "cargo-deny already installed"; \
+		echo "Installing cargo-deny $(CARGO_DENY_VERSION) (found: $${INSTALLED:-none})..."; \
+		cargo install cargo-deny --version $(CARGO_DENY_VERSION) --locked --force; \
 	fi
 	@echo ""
 	@echo "Rust tools setup complete!"
@@ -1001,6 +1010,11 @@ actionlint:
 	@actionlint $(ARGS)
 
 rust-deny:
+	@INSTALLED="$$(cargo deny --version 2>/dev/null | awk '{print $$NF}')"; \
+	if [ "$$INSTALLED" != "$(CARGO_DENY_VERSION)" ]; then \
+		echo "cargo-deny $(CARGO_DENY_VERSION) is the version this policy is checked with; found $${INSTALLED:-none}. Run 'make setup-rust-tools'."; \
+		exit 1; \
+	fi
 	cargo deny --manifest-path rust/Cargo.toml check $(ARGS)
 {%- if enable_fuzzing %}
 

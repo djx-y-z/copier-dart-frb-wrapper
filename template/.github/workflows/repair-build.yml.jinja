@@ -1029,7 +1029,7 @@ jobs:
           # grep rather than awk: `IGNORECASE` is a GNU extension, and the
           # runner's awk is mawk.
           grep -iE -B15 -A15 \
-            '##\[error\]|##\[group\]❌|panicked|Exception|tests passed|[0-9]+ tests? failed' \
+            '##\[error\]|##\[group\]❌|panicked|Exception|tests passed|[0-9]+ tests? failed|(^|[[:space:]]|\[[0-9;]*m)error(.\[[0-9;]*m)?(\[[A-Za-z0-9_-]+\])?:' \
             .agent-scratch/build-failure.log > .agent-scratch/build-failure.summary || true
 
           # An empty summary means none of the anchors matched — an unfamiliar
@@ -1112,6 +1112,17 @@ jobs:
       # request was on `main`.
       - name: Install the binding generator
         run: make setup-frb-codegen
+
+      # The agent's done list ends with re-running the command that failed in
+      # CI, and cargo-deny and cargo-audit are not on the runner. Installed only
+      # when the failing log ran one: a compile failure, the common case, needs
+      # neither, and building them costs minutes.
+      - name: Install the dependency-policy tools when the failure ran them
+        run: |
+          if [ -f .agent-scratch/build-failure.log ] &&
+             grep -qE 'cargo[ -](deny|audit)' .agent-scratch/build-failure.log; then
+            make setup-rust-tools
+          fi
 
       # Everything below is mode=pr only and deterministic. It exists so that
       # the agent — if it is reached at all — starts from the generator's own
