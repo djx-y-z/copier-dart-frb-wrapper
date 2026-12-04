@@ -120,7 +120,7 @@ help:
 	@echo "                                        Example: make check-targets ARGS=\"--ios --set 14.0\""
 	@echo "    make check-msrv                   - Check the minimum Rust version against the dependency graph"
 	@echo "                                        Example: make check-msrv ARGS=\"--update\""
-	@echo "    make rust-update                  - Re-resolve Cargo.lock for rust/Cargo.toml (cargo update --workspace)"
+	@echo "    make rust-update                  - Re-resolve Cargo.lock for rust/Cargo.toml (cargo update --workspace, unlocking a crate it needs)"
 	@echo "    make update-changelog             - Update CHANGELOG.md with AI"
 	@echo "                                        Example: make update-changelog ARGS=\"--version {{ upstream.example_pin('1.0.0') }}\""
 	@echo "    make update-evidence              - Write down what an upstream update changed"
@@ -1183,7 +1183,7 @@ verify-library-loads:
 # (`.github/dependabot.yml`). A first lockfile is still built in full.
 rust-update:
 	@echo "Updating Cargo.lock..."
-	@cd rust && cargo update --workspace
+	@$(FVM) dart scripts/update_lockfile.dart
 	@echo ""
 	@echo "Regenerating third-party notices for the new dependency graph..."
 	@$(MAKE) third-party-notices
