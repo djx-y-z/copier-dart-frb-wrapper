@@ -227,8 +227,7 @@ Future<UpdateEvidence> gatherUpdateEvidence({
 
   // The git dependencies from other repositories that moved, each with its own
   // range: the upstream compare holds only their version.
-  final otherGitDeps =
-      <({GitDepRange range, String? text, String? error})>[];
+  final otherGitDeps = <({GitDepRange range, String? text, String? error})>[];
   var unrangedGitDeps = const <String>[];
   if (lock.before != null && lock.after != null) {
     final deps = otherGitDepRangesFrom(
@@ -320,11 +319,7 @@ Future<UpdateEvidence> gatherUpdateEvidence({
           'The compare is capped or carries no patch for a bound file; '
           'diffing the bound crates locally...',
         );
-        final diff = await _localUpstreamDiff(
-          from.ref,
-          to.ref,
-          crates: crates,
-        );
+        final diff = await _localUpstreamDiff(from.ref, to.ref, crates: crates);
         if (diff != null) {
           compareJson = withLocalPatches(
             compare.json,
@@ -997,12 +992,10 @@ bool isTestPath(String path) => RegExp(
 /// their patches: by [patchRank]; within a rank a crate's root (`lib.rs`,
 /// `main.rs`) first — its public items are declared there — and then the
 /// smallest patch first, so a budget spent spends on as many files as it can
-/// rather than on one rewrite. In one git dependency's range, file order showed five
-/// files of encoding and proof machinery, and the change that mattered, a
+/// rather than on one rewrite. In one git dependency's range, file order
+/// showed five files of encoding and proof machinery, and the change that mattered, a
 /// refused downgrade, sat in `src/lib.rs` unshown. Pure; exposed for testing.
-List<Map<String, dynamic>> orderedForPatches(
-  List<Map<String, dynamic>> files,
-) {
+List<Map<String, dynamic>> orderedForPatches(List<Map<String, dynamic>> files) {
   int root(Map<String, dynamic> f) =>
       RegExp(r'(^|/)src/(lib|main)\.rs$').hasMatch(f['filename'] as String)
       ? 0
@@ -1014,8 +1007,9 @@ List<Map<String, dynamic>> orderedForPatches(
     final x = a.$2;
     final y = b.$2;
     for (final c in [
-      patchRank(x['filename'] as String)
-          .compareTo(patchRank(y['filename'] as String)),
+      patchRank(
+        x['filename'] as String,
+      ).compareTo(patchRank(y['filename'] as String)),
       root(x).compareTo(root(y)),
       size(x).compareTo(size(y)),
       a.$1.compareTo(b.$1),
@@ -1666,6 +1660,10 @@ String thirdPartyParagraphFrom(
     for (final m in diff.moved)
       if (_keepsEveryVersion(m)) m,
   ];
+  final besideNames = [
+    for (final m in beside)
+      '${named(m.name, _newIn(m))} beside ${_inProse(m.was)}',
+  ];
   final sentences = <String>[
     if (replaced.isEmpty)
       'No third-party crate moves with it.'
@@ -1675,10 +1673,8 @@ String thirdPartyParagraphFrom(
             if (!m.was.contains(v)) v].ifEmpty(m.now)),
       ])}.',
     if (beside.isNotEmpty)
-      'A second version joins the graph beside one that stays: ${_inProse([
-        for (final m in beside)
-          '${named(m.name, _newIn(m))} beside ${_inProse(m.was)}',
-      ])}.',
+      'A second version joins the graph beside one that stays: '
+          '${_inProse(besideNames)}.',
     if (diff.added.isEmpty && diff.removed.isEmpty && beside.isEmpty)
       'None is added or removed.',
     if (diff.added.isNotEmpty)
@@ -1721,8 +1717,9 @@ String _inProse(List<String> items) => items.length < 2
 /// Whether a registry crate that moved kept every version it had: a new
 /// version joined beside the old ones, which a dependent still uses, rather
 /// than replacing one. "Moves to 0.5.0" would say the old version is gone.
-bool _keepsEveryVersion(({String name, List<String> was, List<String> now}) m) =>
-    m.was.every(m.now.contains);
+bool _keepsEveryVersion(
+  ({String name, List<String> was, List<String> now}) m,
+) => m.was.every(m.now.contains);
 
 /// The versions of [m] that were not in the graph before.
 List<String> _newIn(({String name, List<String> was, List<String> now}) m) => [
