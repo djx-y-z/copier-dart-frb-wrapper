@@ -388,19 +388,43 @@ READ_CRATE_VERSION = grep -m1 -E '^version[[:space:]]*=' rust/Cargo.toml \
 # Android ABI name is what cargo-ndk takes, and the directory is the triple. Only
 # what this run built is stamped: an older build of another target has to go on
 # being refused. So nothing is stamped when the build may have gone elsewhere —
-# `--target-dir`, or cargo's own variables for the directory and the target —
+# `--target-dir`, or cargo's own settings for the directory and the target —
 # since a stale build where the hook looks would then pass for this one. cargo-ndk
 # also takes `-tarm64-v8a` and `-t=arm64-v8a`; read as no target at all, either
 # stamped every ABI directory there was, stale ones with this run's stamp.
+#
+# Where cargo builds is asked of cargo, not read from one variable. The directory
+# has three names — CARGO_TARGET_DIR, CARGO_BUILD_TARGET_DIR and `build.target-dir`
+# in any config file cargo reads, a developer's own `~/.cargo/config.toml`
+# included — and a check of the first alone stamped a stale library under either
+# of the other two. `cargo metadata` resolves all three, from the directory the
+# build ran in, which `$(2)` names when it is not this one: cargo reads its config
+# files from there upwards. Its two paths are compared with each other and never
+# with one of ours, so nothing depends on how the platform writes a path; the
+# second pattern is the separator as JSON escapes it on Windows. What it cannot
+# see is a target named in a config file (`build.target`): that build goes to
+# rust/target/<triple>/release/ with nothing here to say so.
 stamp_build = stamp() { \
 		[ -d "rust/target/$$1" ] || return 0; \
 		$(READ_CRATE_VERSION) > "rust/target/$$1/.crate-version"; \
 		cp rust/Cargo.lock "rust/target/$$1/.cargo-lock"; \
 	}; \
-	if [ -n "$${CARGO_TARGET_DIR:-}$${CARGO_BUILD_TARGET:-}$${CARGO_NDK_TARGET:-}" ]; then \
-		echo "Not stamped: CARGO_TARGET_DIR, CARGO_BUILD_TARGET or CARGO_NDK_TARGET is set, so the hook would not know this build."; \
+	if [ -n "$${CARGO_BUILD_TARGET:-}$${CARGO_NDK_TARGET:-}" ]; then \
+		echo "Not stamped: CARGO_BUILD_TARGET or CARGO_NDK_TARGET is set, so the hook would not know this build."; \
 		exit 0; \
 	fi; \
+	if ! layout=$$(cd $(if $(2),$(2),.) && cargo metadata --format-version 1 --no-deps $(if $(2),,--manifest-path rust/Cargo.toml) 2>&1); then \
+		echo "Not stamped: cargo did not say where it builds, so the hook may not find this build:"; \
+		echo "$$layout"; \
+		exit 0; \
+	fi; \
+	built_in=$$(printf '%s\n' "$$layout" | sed -n -E 's/.*"target_directory":"([^"]*)".*/\1/p'); \
+	crate_in=$$(printf '%s\n' "$$layout" | sed -n -E 's/.*"workspace_root":"([^"]*)".*/\1/p'); \
+	case "$${built_in\#"$$crate_in"}" in \
+		/target|'\\target') ;; \
+		*) echo "Not stamped: cargo builds into $${built_in:-a directory it did not name}, not rust/target/, so the hook would not find this build."; \
+			exit 0 ;; \
+	esac; \
 	stamped=; set -- $(ARGS); \
 	for arg in "$$@"; do \
 		case "$$arg" in \
@@ -508,7 +532,7 @@ build-android:
 	@echo "Building Rust library for Android..."
 	@PLATFORM=$$(dart scripts/get_android_min_sdk.dart) && \
 		cd rust && cargo ndk --platform $$PLATFORM build --release $(ARGS)
-	@$(call stamp_build,aarch64-linux-android/release armv7-linux-androideabi/release i686-linux-android/release x86_64-linux-android/release)
+	@$(call stamp_build,aarch64-linux-android/release armv7-linux-androideabi/release i686-linux-android/release x86_64-linux-android/release,rust)
 	@$(forget_hook_results)
 	@echo ""
 	@echo "Build complete! Library at: rust/target/<arch>/release/"
