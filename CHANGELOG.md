@@ -1,3 +1,9 @@
+## [Unreleased]
+
+### Fixed
+
+- **`make build` stamps a build on Windows again** (`template/Makefile.jinja`) — 4.24.0's check of where cargo builds never passed on Windows. Every build there went unstamped ("Not stamped: cargo builds into D:\\a\\…\\rust\\target, not rust/target/"), the build hook refused it, and `make test` and the integration tests failed on the Windows legs. The check compared what was left of cargo's `target_directory` after its `workspace_root` with `'\\target'`, the separator as cargo's JSON escapes it, and on Windows a backslash pair in a recipe reached the shell as one backslash. Both paths now have their backslashes and slashes turned into single slashes before they are compared, so no backslash is spelt out as a pattern; a build elsewhere is still not stamped. On a generated project's Windows legs the build was stamped again and the tests ran on it. A stub `cargo metadata` with a shell that halves backslash pairs prints the old line under the old check and stamps under the new one.
+
 ## [4.24.0] - 2026-12-07
 
 ### Fixed
