@@ -13,10 +13,14 @@ Run with:  make test   (or: python3 -m unittest discover -s scripts -p 'test_*.p
 
 from __future__ import annotations
 
+import os
+import subprocess
+import tempfile
 import unittest
 
 from release import (
     ReleaseError,
+    discard_command,
     finalize_changelog,
     is_newer_version,
     is_resumable_release,
@@ -121,6 +125,44 @@ class TestOnlyTheseFilesDirty(unittest.TestCase):
         """
         self.assertFalse(only_these_files_dirty("M CHANGELOG.md", self.files))
         self.assertTrue(only_these_files_dirty(" M CHANGELOG.md", self.files))
+
+
+class TestDiscardCommand(unittest.TestCase):
+    def test_names_both_the_index_and_the_worktree(self):
+        cmd = discard_command(["CHANGELOG.md"])
+        self.assertIn("--staged", cmd)
+        self.assertIn("--worktree", cmd)
+        self.assertTrue(cmd.endswith(" CHANGELOG.md"))
+
+    def test_puts_back_a_change_that_was_staged(self):
+        # The state a Ctrl-C at the commit's passphrase leaves: the CHANGELOG
+        # edited and staged. The command printed must leave a clean tree.
+        with tempfile.TemporaryDirectory() as repo:
+            def git(*args):
+                subprocess.run(
+                    ["git", "-C", repo, "-c", "commit.gpgsign=false", *args],
+                    check=True, capture_output=True, text=True,
+                )
+            git("init", "-q")
+            git("config", "user.email", "t@example.invalid")
+            git("config", "user.name", "t")
+            path = os.path.join(repo, "CHANGELOG.md")
+            with open(path, "w", encoding="utf-8") as f:
+                f.write("## [Unreleased]\n")
+            git("add", "CHANGELOG.md")
+            git("commit", "-q", "-m", "init")
+            with open(path, "w", encoding="utf-8") as f:
+                f.write("## [1.0.0] - 2026-01-01\n")
+            git("add", "CHANGELOG.md")
+            subprocess.run(
+                discard_command(["CHANGELOG.md"]).split(),
+                cwd=repo, check=True, capture_output=True,
+            )
+            status = subprocess.run(
+                ["git", "-C", repo, "status", "--porcelain"],
+                check=True, capture_output=True, text=True,
+            ).stdout
+            self.assertEqual(status, "")
 
 
 class TestIsResumableRelease(unittest.TestCase):
