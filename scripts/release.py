@@ -299,6 +299,18 @@ def only_these_files_dirty(porcelain_status: str, files: list[str]) -> bool:
     )
 
 
+def discard_command(files: list[str]) -> str:
+    """The command that puts the release's own [files] back as HEAD has them.
+
+    A run stopped before its commit can leave them staged as well as changed:
+    the commit step stages first and then signs, and a Ctrl-C at the passphrase
+    lands between the two. `git restore <path>` alone restores the working tree
+    FROM THE INDEX, so it keeps a staged change — measured, `M  CHANGELOG.md`
+    stays. `--staged --worktree` puts both back from HEAD.
+    """
+    return f"git restore --staged --worktree {' '.join(files)}"
+
+
 def is_resumable_release(
     *,
     requested_version: str,
@@ -423,7 +435,7 @@ def release(version: str, *, push: bool) -> None:
                 "Working tree is not clean — the only modified paths are this "
                 "release's own files, which an interrupted run leaves behind.\n"
                 f"{status}\n"
-                f"Discard them with: git restore {' '.join(RELEASE_FILES)}"
+                f"Discard them with: {discard_command(RELEASE_FILES)}"
             )
         raise ReleaseError(
             f"Working tree is not clean. Commit or stash first.\n{status}"
