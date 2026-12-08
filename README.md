@@ -364,8 +364,8 @@ See [dart.dev/tools/pub/automated-publishing](https://dart.dev/tools/pub/automat
 
 ### 4. Repository Protection
 
-Rulesets and environments live on GitHub, not in the repository, so nothing in
-the generated tree applies them for you. Once the repository exists and the first
+Rulesets, environments and Actions settings live on GitHub, not in the
+repository, so nothing in the generated tree applies them for you. Once the repository exists and the first
 push has landed, run — as a repo **admin**, with [`gh`](https://cli.github.com)
 authenticated:
 
@@ -374,8 +374,11 @@ make setup-repo-protections
 ```
 
 It creates every ruleset committed under `.github/rulesets/` (protected `main`,
-required commit signing, protected release tags, no branch deletion) and the
-`native-build` environment with you as its required reviewer. Until it runs, the
+required commit signing, protected release tags, no branch deletion) and both
+release environments, `native-build` and `pub.dev`, with you as their required
+reviewer. It also sets two Actions settings: a fork pull request from any
+outside contributor waits for your approval before its workflows run, and a
+workflow that declares no `permissions:` gets a read-only token. Until it runs, the
 native binary that every consumer downloads at build time can be published by
 anyone with `write` and no review, and the release tags that trigger that build
 are unprotected. See `.github/rulesets/README.md` for what each ruleset does,
