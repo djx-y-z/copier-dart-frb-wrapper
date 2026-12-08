@@ -33,12 +33,13 @@ whether this one did.
 
 That matters most for a dependency in a DIFFERENT repository that still reaches
 your users — one pulled in transitively, which no crate under "Crates bound"
-names. Say so here, because nothing else will: the prompt is given the compare
-for the upstream repository alone, where such a dependency leaves one trace, a
-version number in a manifest, and nothing about what changed inside it. So name
-it, and say what it can affect — then say that the compare does not cover it, so
-an entry must report the version move and stop rather than infer what changed
-inside.
+names. Say so here, because nothing else will. In the upstream compare such a
+dependency leaves one trace, a version number in a manifest; when it moves, the
+prompt is also given its own range — commits, files and patches — in a section
+of its own. So name it and say what it can affect, and leave what changed
+inside it to those patches. When that section is absent, the range could not be
+fetched, and an entry reports the version move and stops rather than infer what
+changed inside.
 
 ⚠️ **Do not tell the model to go and fetch that range.** This file is pasted
 into a prompt whose client sends a plain completion with **no tools at all**, so
@@ -60,6 +61,10 @@ about, one level up. Commands for whoever finishes the pull request belong in
   line: until you do, every upstream change looks in scope, which is the
   failure this file exists to prevent. A type you leave out is one whose
   upstream changes the entry will treat as nobody's.)
+- Logging: this package installs no logger, so what upstream writes through
+  `log` or `tracing` is written nowhere. (Change this line if your package
+  installs one, for example in a `#[frb(init)]` function: a change to what
+  upstream logs then reaches whoever reads that log.)
 
 (Then map the upstream files those items run through: "`foo.rs` is `Foo`",
 "`cipher.rs` is what every message is encrypted with". Nothing the prompt is
