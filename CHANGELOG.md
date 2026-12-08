@@ -1,3 +1,9 @@
+## [Unreleased]
+
+### Added
+
+- **`make setup-repo-protections` makes every outside contributor's fork pull request wait for approval, and gives a workflow without `permissions:` a read-only token** (`template/scripts/setup_repo_protections.dart`, `template/scripts/src/repo_protections.dart`, `template/test/scripts/repo_protections_test.dart`, `template/.github/rulesets/README.md.jinja`, `template/Makefile.jinja`, `README.md`, `copier.yml`) — GitHub's default approval asks only a first-time contributor, so once an author has had one pull request merged, their next fork pull requests run their code on the repository's runners unasked: the fork's own `Makefile`, build scripts and workflow files included. In a public repository such a run gets no secrets and a read-only token (a private one can be set to send it both), but somebody should read the diff before it runs. The script now sets `approval_policy` to `all_external_contributors` and `default_workflow_permissions` to `read` with `can_approve_pull_request_reviews` off, on every run, `--no-environment` included; it reads each back and warns about whatever still differs, and `--dry-run` shows both with the exact requests. Every workflow here declares its own `permissions:`, so the second setting decides only what a new one starts with. A dry run against a generated project's live repository, which already held both, said of each that it already matches. An existing project gets them by running `make setup-repo-protections` once after adopting this.
+
 ## [4.25.0] - 2026-12-08
 
 ### Fixed
