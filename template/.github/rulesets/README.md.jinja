@@ -402,8 +402,16 @@ publish. `make setup-repo-protections` configures both the same way
   included, before the job starts, and one mistaken approval can no longer
   publish from one. Only an Admin can create those tags (*Protect release
   tags* above). A run dispatched on a tag, to repeat a release build, still
-  enters. `publish` is skipped on a branch outright, since `validate-package`
-  makes its dry run; `create-release` is left to the policy, which refuses it.
+  enters. Both publishing jobs also skip themselves on a branch
+  (`github.ref_type == 'tag'`): `publish` because `validate-package` makes its
+  dry run, and `create-release` so that an honest dispatch on a branch
+  publishes nothing even before this policy is set. That condition is part of
+  the workflow file on the dispatched ref, which whoever can push the ref can
+  change, so it is no control against them. This policy is the control for
+  the two jobs that name an environment; it does not bind a job that names
+  none.
+  `test/scripts/repo_protections_test.dart` keeps the condition from being
+  lost by mistake.
 - **No admin bypass,** so an Admin's run waits for the review too.
 - **Approving one's own run is allowed:** with a single maintainer, whoever
   pushes the release tag is the only person who can approve it.
