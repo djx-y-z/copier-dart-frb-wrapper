@@ -32,7 +32,8 @@ push a `{{ crate_name }}-*` / `v*` tag or dispatch the workflow and ship a nativ
 binary to consumers with no review — a supply-chain risk for a native/crypto
 library. By contrast the pub.dev publish (`publish.yml`) is gated by the `pub.dev`
 environment's required reviewers. The rulesets + `native-build` environment below
-bring the native build up to the same bar.
+bring the native build up to the same bar, for runs of the workflows as written;
+*Residual risks* says what the gate does not hold against.
 
 ## The rulesets
 
@@ -79,8 +80,8 @@ under *Apply* does that and touches nothing else. No automation needs the role:
 the workflows react to tags and create GitHub Releases for tags that already
 exist, and GitHub Apps, Dependabot and `GITHUB_TOKEN` were never on the list.
 A co-maintainer who has to cut releases needs the Admin role. Whoever pushes a
-tag, a publish still waits for the required reviewers of the `native-build` and
-`pub.dev` environments.
+tag, a publish by these workflows still waits for the required reviewers of the
+`native-build` and `pub.dev` environments.
 
 ### Required status checks
 
@@ -457,6 +458,13 @@ reported and left in place.
 
 ## Residual risks (out of scope for rulesets)
 
+- **A collaborator with `write`.** The `native-build` approval gate binds only
+  the jobs that name its environment, and a workflow file comes from the ref its
+  run starts on, which whoever can push that ref can change. Against someone
+  with `write`, then, the limit is who holds `write`, not the gate. What still
+  holds against them: the tag rulesets keep them from creating, moving or
+  deleting a tag, and pub.dev accepts a publish only from a `v*` tag (*Setting
+  up pub.dev Publishing* in `CONTRIBUTING.md`).
 - **Build-time code execution.** On a `workflow_dispatch` run off an attacker's
   branch, their `build.rs` / proc-macros still *execute* in the build runners
   before the `create-release` approval gate. Keep those jobs free of secrets, so

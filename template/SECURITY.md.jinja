@@ -58,7 +58,9 @@ This package implements several security measures:
 The native binaries above are published by `build-{{ package_name }}.yml`, triggered by a `{{ crate_name }}-*` tag push or by manual dispatch. Two controls restrict who can cause a publish, mirroring the `pub.dev` environment that gates the pub.dev publish:
 
 - **Tag protection** — a repository ruleset reserves creating, moving, and deleting **all tags** to repository Admins, so a `write` collaborator cannot mint a release tag (`{{ crate_name }}-*` / `v*`) or any other tag. Admins bypass it, its signature rule included; the release scripts sign their tags.
-- **Approval gate** — the publishing job runs in the `native-build` environment, whose required reviewers must approve before any binary is released. Unlike the tag ruleset, this also covers the `workflow_dispatch` path.
+- **Approval gate** — the publishing job runs in the `native-build` environment, whose required reviewers must approve before that job releases a binary. Unlike the tag ruleset, this also covers the `workflow_dispatch` path.
+
+The approval gate binds only the job that names its environment, and a workflow file comes from the ref its run starts on: against a collaborator with `write` access, the limit is who holds that access.
 
 Setup, the exact `gh` commands to apply / verify / roll back, and residual risks are in [`.github/rulesets/README.md`](.github/rulesets/README.md).
 
