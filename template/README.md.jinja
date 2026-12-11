@@ -117,11 +117,12 @@ flutter clean                     # the blunt version of the same thing
 
 ### Web: in a pub workspace, or with {{ package_name }} only through another package, name the app
 
-The build hook copies the WASM module into the `web/pkg/` of the app it finds by looking
-upward from the build's `.dart_tool/` for a `pubspec.yaml` with a `web/` directory that
-names `{{ package_name }}`. In a pub workspace that `.dart_tool/` is the workspace's, and an app
-that gets `{{ package_name }}` through another package does not name it, so in both cases it
-finds nothing: the build succeeds, `web/pkg/` stays empty, and the app fails at `init()`.
+Unless told otherwise, the build hook copies the WASM module into the `web/pkg/` of the
+project being built — the directory holding the build's `.dart_tool/` — if it has a
+`web/` directory and its `pubspec.yaml` names `{{ package_name }}`. It never looks above that
+directory. In a pub workspace that directory is the workspace's root, and an app that gets
+`{{ package_name }}` through another package does not name it, so in both cases it finds
+nothing: the build succeeds, `web/pkg/` stays empty, and the app fails at `init()`.
 The build prints a line saying so, but only in a build that runs the hook — one answered
 from the hook runner's cache prints nothing — which is why the `StateError` says it too.
 

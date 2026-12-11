@@ -877,6 +877,62 @@ void main() {
       });
     });
 
+    group('searches for the app', () {
+      const package = '{{ package_name }}';
+      // A directory with a pubspec.yaml naming [deps], a web/ unless [web] is
+      // false, and the .dart_tool/package_config.json of a project root if
+      // [root].
+      Directory project(
+        String path, {
+        List<String> deps = const [],
+        bool web = true,
+        bool root = false,
+      }) {
+        final d = Directory('${dir.path}/$path')..createSync(recursive: true);
+        final names = deps.map((n) => '  $n: any\n').join();
+        File(
+          '${d.path}/pubspec.yaml',
+        ).writeAsStringSync('name: x\ndependencies:\n$names');
+        if (web) Directory('${d.path}/web').createSync();
+        if (root) {
+          File(
+            '${d.path}/.dart_tool/package_config.json',
+          ).createSync(recursive: true);
+        }
+        return d;
+      }
+
+      Uri shared(Directory root) => (Directory(
+        '${root.path}/.dart_tool/hooks_runner/shared/$package/build',
+      )..createSync(recursive: true)).uri;
+
+      test('and finds the project being built when it names the package', () {
+        final app = project('app', deps: [package], root: true);
+        expect(build_hook.findAppRoot(shared(app)), app.uri);
+      });
+
+      test('and stops at the project root, never looking above it', () {
+        // Measured: an app with the package only through another one, inside
+        // an app that names it, had the outer app's web/pkg/ laid out.
+        project('outer', deps: [package]);
+        final app = project('outer/nested/app', deps: ['mid'], root: true);
+        expect(build_hook.findAppRoot(shared(app)), isNull);
+      });
+
+      test('and finds nothing in a workspace whose root is no web app', () {
+        final ws = project('ws', web: false, root: true);
+        project('ws/apps/a', deps: [package]);
+        expect(build_hook.findAppRoot(shared(ws)), isNull);
+      });
+
+      test('and finds nothing where no project root can be recognised', () {
+        final outer = project('outer', deps: [package]);
+        final build = Directory('${outer.path}/somewhere/build')
+          ..createSync(recursive: true);
+        expect(build_hook.findAppRoot(build.uri), isNull);
+      });
+    });
+
     group('depends on a local build', () {
       Uri local(String name) => dir.uri.resolve('rust/target/wasm32/$name');
       void make(String name) =>

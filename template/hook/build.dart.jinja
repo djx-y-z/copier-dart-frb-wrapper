@@ -480,7 +480,7 @@ Future<void> _handleWebBuild(
       resolve: () => input.userDefines.path(webAppRootKey),
       windows: Platform.isWindows,
     ),
-    search: () => _findAppRoot(input.outputDirectoryShared),
+    search: () => findAppRoot(input.outputDirectoryShared),
   );
   if (appRoot == null) {
     // stderr, not stdout: Flutter shows a hook's stdout only under --verbose,
@@ -876,38 +876,38 @@ String appRootNotFoundMessage(Uri? projectRoot) {
   ].join('\n');
 }
 
-/// Finds the Flutter application root by searching parent directories from shared output.
+/// Finds the Flutter app whose web/pkg/ gets the module, with no define to
+/// name it: the nearest directory above [sharedOutputDir] with a pubspec.yaml
+/// and a web/ directory, whose pubspec.yaml names this package.
 ///
-/// Uses the shared output directory as starting point and looks for a pubspec.yaml
-/// with a web/ directory, indicating this is a Flutter web application.
-/// Additionally verifies the pubspec.yaml depends on this package to avoid
-/// finding unrelated projects.
-/// Returns null if no Flutter app root is found.
-Uri? _findAppRoot(Uri sharedOutputDir) {
+/// The search stops at the root of the project being built (see
+/// [findProjectRoot]) and never looks above it. It used to go ten directories
+/// up from the hook runner's output, past that root: measured on Flutter
+/// 3.38.4 and 3.50.1, building an app that has this package only through
+/// another one laid web/pkg/ out in an unrelated app above it that names the
+/// package, and left its own empty. A layout with no recognisable root finds
+/// nothing, so the hook writes nowhere and says so. Public for its tests.
+Uri? findAppRoot(Uri sharedOutputDir) {
+  // No recognisable root: write nowhere rather than walk without a bound.
+  if (findProjectRoot(sharedOutputDir) == null) return null;
   var dir = Directory.fromUri(sharedOutputDir);
-
-  // Limit search depth to avoid infinite loops
-  for (var i = 0; i < 10; i++) {
+  while (true) {
     final parent = dir.parent;
-    if (parent.path == dir.path) {
-      // Reached filesystem root
-      break;
-    }
+    if (parent.path == dir.path) return null;
     dir = parent;
-
     final pubspec = File('${dir.path}/pubspec.yaml');
-    if (pubspec.existsSync()) {
-      final webDir = Directory('${dir.path}/web');
-      if (webDir.existsSync()) {
-        // Verify this pubspec depends on our package
-        if (_pubspecDependsOnPackage(pubspec)) {
-          return dir.uri;
-        }
-      }
+    if (pubspec.existsSync() &&
+        Directory('${dir.path}/web').existsSync() &&
+        _pubspecDependsOnPackage(pubspec)) {
+      return dir.uri;
+    }
+    // The root of the project being built, tested here rather than compared
+    // with a path found by another walk: two spellings of one directory
+    // would let a comparison miss it and the search run on to the top.
+    if (File('${dir.path}/.dart_tool/package_config.json').existsSync()) {
+      return null;
     }
   }
-
-  return null;
 }
 
 /// Checks if a pubspec.yaml file depends on this package.
