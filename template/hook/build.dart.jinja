@@ -733,7 +733,7 @@ Future<void> provisionWasmCache({
 /// of the project being built, which in a pub workspace is the workspace's.
 /// Measured on Flutter 3.38.4 and 3.50.1, a define in a workspace member's or
 /// a dependency's pubspec.yaml reaches no hook. In a workspace the hook runs
-/// once for every app in it, so one define can name one app.
+/// once for all the apps in it, so one define can name one app.
 const webAppRootKey = 'web_app_root';
 
 /// The directory [webAppRootKey] names, as a URI ending in a slash, or null
@@ -742,11 +742,14 @@ const webAppRootKey = 'web_app_root';
 /// [raw] is the define as written and [resolve] the hooks package's reading of
 /// it, relative to the pubspec.yaml it came from. That reading parses the value
 /// as a URI reference, so it is refused rather than repaired where the two
-/// part ways: a `#` or a `?` would end the path there and name a directory
-/// above the one meant, a `%` would be decoded, and before hooks 2.2.0 a
-/// Windows drive letter was taken for a URI scheme. On Windows a path with a
-/// drive letter is therefore read here, by [Uri.file]. The slash matters as
-/// much: without it `web/pkg/` resolves beside the directory, not inside it.
+/// part ways: a `#` or a `?` would end the path there and name another
+/// directory than the one meant, a `%` would be decoded, and before hooks
+/// 2.2.0 a Windows drive letter was taken for a URI scheme. On Windows a path
+/// with a drive letter is therefore read here, by [Uri.file]. A `\` in a
+/// relative path is read as a `/`, as a separator on Windows; elsewhere a
+/// directory with one in its name cannot be named relatively. The slash
+/// matters as much: without it `web/pkg/` resolves beside the directory, not
+/// inside it.
 ///
 /// Pure, [windows] included, so the whole table runs on any host.
 Uri? webAppRootFromDefine({
