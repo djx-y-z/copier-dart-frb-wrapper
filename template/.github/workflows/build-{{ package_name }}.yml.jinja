@@ -724,7 +724,9 @@ jobs:
           ### Build Provenance
           Every archive is attested with [GitHub Artifact Attestations](https://docs.github.com/en/actions/security-for-github-actions/using-artifact-attestations) (Sigstore). Verify:
           \`\`\`bash
-          gh attestation verify {{ crate_name }}-${VERSION}-<platform>.tar.gz --repo ${GITHUB_REPOSITORY}
+          gh attestation verify {{ crate_name }}-${VERSION}-<platform>.tar.gz --repo ${GITHUB_REPOSITORY} \\
+            --source-ref refs/tags/{{ crate_name }}-${VERSION} \\
+            --signer-workflow ${GITHUB_REPOSITORY}/.github/workflows/build-{{ package_name }}.yml
           \`\`\`
           Offline verification: use the attached \`{{ crate_name }}-${VERSION}.sigstore.jsonl\` bundle with \`--bundle\` (see SECURITY.md).
           EOF
