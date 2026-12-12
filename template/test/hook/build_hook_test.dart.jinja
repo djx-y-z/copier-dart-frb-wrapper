@@ -685,6 +685,10 @@ void main() {
         expect(read(null), isNull);
       });
 
+      test("under the name the README and init()'s error give it", () {
+        expect(build_hook.webAppRootKey, 'web_app_root');
+      });
+
       test('as a directory, whether or not it ends in a slash', () {
         // Without the slash, web/pkg/ resolved beside the app: apps/web/pkg/.
         for (final raw in ['apps/a', 'apps/a/']) {
@@ -860,6 +864,12 @@ void main() {
       });
 
       test('as none when no directory above has one', () {
+        // Only where nothing above the temporary directory is a project root.
+        final above = build_hook.findProjectRoot(dir.uri);
+        if (above != null) {
+          markTestSkipped('$above, above the temporary directory, is one');
+          return;
+        }
         final shared = Directory('${dir.path}/a/b')
           ..createSync(recursive: true);
         expect(build_hook.findProjectRoot(shared.uri), isNull);
@@ -938,6 +948,12 @@ void main() {
       });
 
       test('and finds nothing where no project root can be recognised', () {
+        // Only where nothing above the temporary directory is a project root.
+        final above = build_hook.findProjectRoot(dir.uri);
+        if (above != null) {
+          markTestSkipped('$above, above the temporary directory, is one');
+          return;
+        }
         final outer = project('outer', deps: [package]);
         final build = Directory('${outer.path}/somewhere/build')
           ..createSync(recursive: true);
