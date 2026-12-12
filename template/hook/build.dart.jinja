@@ -483,13 +483,13 @@ Future<void> _handleWebBuild(
     search: () => findAppRoot(input.outputDirectoryShared),
   );
   if (appRoot == null) {
+    final projectRoot = findProjectRoot(input.outputDirectoryShared);
+    output.dependencies.addAll(appRootNotFoundDependencies(projectRoot));
     // stderr, not stdout: Flutter shows a hook's stdout only under --verbose,
     // and this build goes on to produce an app that cannot load the module.
     // It shows only in a build that runs the hook: one served from the hook
     // runner's cache is silent, which is why init()'s error says it too.
-    stderr.writeln(
-      appRootNotFoundMessage(findProjectRoot(input.outputDirectoryShared)),
-    );
+    stderr.writeln(appRootNotFoundMessage(projectRoot));
     return;
   }
 
@@ -849,6 +849,20 @@ Uri? findProjectRoot(Uri sharedOutputDir) {
     }
   }
 }
+
+/// What a web build that found no app depends on: the pubspec.yaml at
+/// [projectRoot], while it exists (only then, as for
+/// [existingLocalWasmBuildFiles]).
+///
+/// The search looks there for an app that names this package. Undeclared, a
+/// fix there went unseen: making the app name the package leaves
+/// package_config.json as it was when the package was already in the graph,
+/// and the hook runner served the empty result again. Measured on Flutter
+/// 3.38.4: web/pkg/ stayed empty and nothing was printed. A define needs no
+/// such help, being part of the hook's input. Public for its tests.
+List<Uri> appRootNotFoundDependencies(Uri? projectRoot) => [
+  if (projectRoot != null) projectRoot.resolve('pubspec.yaml'),
+].where((file) => File.fromUri(file).existsSync()).toList();
 
 /// What the hook says when it has nowhere to put the module.
 ///

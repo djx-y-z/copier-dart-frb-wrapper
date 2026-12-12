@@ -865,6 +865,18 @@ void main() {
         expect(build_hook.findProjectRoot(shared.uri), isNull);
       });
 
+      test('and depends on its pubspec.yaml while there is one', () {
+        // So that a build which found no app runs again once the app names
+        // the package there.
+        final root = Directory('${dir.path}/ws')..createSync();
+        expect(build_hook.appRootNotFoundDependencies(root.uri), isEmpty);
+        File('${root.path}/pubspec.yaml').writeAsStringSync('name: x\n');
+        expect(build_hook.appRootNotFoundDependencies(root.uri), [
+          root.uri.resolve('pubspec.yaml'),
+        ]);
+        expect(build_hook.appRootNotFoundDependencies(null), isEmpty);
+      });
+
       test('and names its pubspec.yaml where the app is to be named', () {
         final root = Directory('${dir.path}/ws')..createSync();
         final message = build_hook.appRootNotFoundMessage(root.uri);
