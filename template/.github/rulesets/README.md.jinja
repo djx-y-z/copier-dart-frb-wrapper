@@ -461,14 +461,29 @@ reported and left in place.
 - **A collaborator with `write`.** The `native-build` approval gate binds only
   the jobs that name its environment, and a workflow file comes from the ref its
   run starts on, which whoever can push that ref can change. Against someone
-  with `write`, then, the limit is who holds `write`, not the gate. What still
-  holds against them: the tag rulesets keep them from creating, moving or
-  deleting a tag, and pub.dev accepts a publish only from a `v*` tag (*Setting
-  up pub.dev Publishing* in `CONTRIBUTING.md`).
-- **Build-time code execution.** On a `workflow_dispatch` run off an attacker's
-  branch, their `build.rs` / proc-macros still *execute* in the build runners
-  before the `create-release` approval gate. Keep those jobs free of secrets, so
-  the blast radius is CPU, not credential theft.
+  with `write`, then, the limit is who holds `write`, not the gate. They need no
+  workflow to change what consumers download: `write` can edit a GitHub Release,
+  so unless that release is immutable (a setting that covers only releases
+  published after it is turned on), a published version's archives can be
+  replaced together with the checksums file the build hook verifies them
+  against. What still holds against them: the tag rulesets keep them from
+  creating, moving or deleting a tag, so pub.dev, which takes a version only
+  from a run on the tag its tag pattern names for that version, gets one only
+  when an Admin pushes it. Which workflow that run is, pub.dev does not check.
+  Without its *Require GitHub Actions environment* (*Setting up pub.dev
+  Publishing* in `CONTRIBUTING.md`) any workflow run on that tag can publish;
+  with it, any job that names the `pub.dev` environment, once a reviewer
+  approves it. While `main` requires no approval (*Optional hardening* above),
+  either can be a workflow of theirs, `publish.yml` itself included, and the
+  reviewer's approval is then the only check left.
+- **Build-time code execution.** A run dispatched on a branch executes that
+  branch's `build.rs` and proc-macros, its dependencies' included, in the build
+  runners before the `create-release` approval gate. Keeping those jobs free of
+  secrets bounds what a malicious build script can take. It does not bound
+  whoever can push the branch: they can change the workflow file itself, and a
+  job of theirs can read any repository or organization secret. Only the
+  secrets of an environment that will not run their job — a tag-only policy, or
+  a reviewer other than them — are out of their reach.
 - **Binary authenticity.** Every native release is now attested with SLSA build
   provenance (`actions/attest-build-provenance`), with an offline-verifiable
   Sigstore bundle attached to the release — see `SECURITY.md → Supply Chain
