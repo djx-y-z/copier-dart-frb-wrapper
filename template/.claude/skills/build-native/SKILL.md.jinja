@@ -28,7 +28,7 @@ cd rust && cargo build --release
 | `make build-android` | All Android ABIs via cargo-ndk | `rust/target/<target>/release/` |
 | `make build-android ARGS="--target arm64-v8a"` | One Android ABI | `rust/target/<target>/release/` |
 {%- if enable_web %}
-| `make build-web` | WASM via wasm-pack | `rust/target/wasm32/` |
+| `make build-web` | WASM via wasm-pack | `rust/target/wasm32/`, installed in `wasm/` (`make restore-web` undoes it) |
 {%- endif %}
 
 The library artifact is `lib{{ crate_name }}.{dylib,so}` / `{{ crate_name }}.dll`{% if enable_web %}

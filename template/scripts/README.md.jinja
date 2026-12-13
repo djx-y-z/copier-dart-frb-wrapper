@@ -111,8 +111,12 @@ make build ARGS="--target aarch64-apple-ios"
 # Build for Android (requires cargo-ndk + Android NDK)
 make build-android ARGS="--target aarch64-linux-android"
 {% if enable_web %}
-# Build WASM for web (requires wasm-pack)
+# Build WASM for web (requires wasm-pack), installed over the committed wasm/
 make build-web
+make restore-web    # back to the committed module
+
+# The committed module (scripts/web_module.dart): see `make help`
+make fetch-web verify-web verify-web-release check-web
 {% endif %}
 # Run tests (uses local build)
 make test
