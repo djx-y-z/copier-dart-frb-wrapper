@@ -288,6 +288,11 @@ jobs:
   integration:
     needs: resolve
     if: needs.resolve.outputs.run == 'true'
+{%- if enable_web %}
+    permissions:
+      contents: read
+      attestations: read   # the web job's make fetch-web
+{%- endif %}
     uses: ./.github/workflows/integration-reusable.yml
     with:
       library: ${{"{{"}} needs.resolve.outputs.library {{"}}"}}

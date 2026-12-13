@@ -9,6 +9,9 @@ library;
 import 'dart:io';
 
 import 'src/example_library.dart';
+{%- if enable_web %}
+import 'src/web_module.dart';
+{%- endif %}
 
 /// On a line of its own, so that no other line's length depends on it.
 const _packageName = '{{ package_name }}';
@@ -30,11 +33,17 @@ void main(List<String> args) {
   final List<String> problems;
 {%- if enable_web %}
   if (args.contains('--web')) {
-    final marker = File('$app/web/pkg/.wasm-version');
-    problems = webModuleProblems(
-      marker.existsSync() ? marker.readAsStringSync() : null,
-      source,
-    );
+    final root = packageRootFor(Directory(app), _packageName);
+    if (root == null) {
+      problems = ['$app does not resolve $_packageName.'];
+    } else {
+      stdout.writeln('Module: ${root.path}/$webModuleDir');
+      problems = runModuleProblems(
+        packageRoot: root,
+        crate: '{{ crate_name }}',
+        built: source == LibrarySource.built,
+      );
+    }
   } else {
     final results = Directory('$app/.dart_tool/hooks_runner/$_packageName');
     final libraries = <String>{

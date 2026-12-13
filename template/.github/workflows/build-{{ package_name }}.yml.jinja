@@ -693,7 +693,11 @@ jobs:
           ## {{ crate_name }} ${VERSION} Native Libraries
 
           Pre-built Flutter Rust Bridge native libraries for all supported platforms.
+{%- if enable_web %}
+          **The native archives are downloaded automatically by \`hook/build.dart\` during Dart/Flutter builds; the wasm32 one is the module the package ships in \`wasm/\`, which its release installs.**
+{%- else %}
           **These archives are downloaded automatically by \`hook/build.dart\` during Dart/Flutter builds.**
+{%- endif %}
 
 {%- if upstream_crates %}
           **Based on [{{ native_library_name }} ${NATIVE_VERSION}]({{ upstream.release_page('${NATIVE_VERSION}') }})**

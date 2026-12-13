@@ -91,6 +91,24 @@ jobs:
             -d native_repo=example/upstream \
             -d enable_web=false \
             . "$RUNNER_TEMP/render-noweb"
+          # The committed web module and everything that handles it go with
+          # Web support, rather than staying half-rendered.
+          dest="$RUNNER_TEMP/render-noweb"
+          for f in scripts/web_module.dart scripts/src/web_module.dart \
+              test/scripts/web_module_test.dart wasm; do
+            if [ -e "$dest/$f" ]; then
+              echo "::error::$f was rendered without Web support"
+              exit 1
+            fi
+            test -e "$RUNNER_TEMP/render-web/$f" ||
+              { echo "::error::$f is missing with Web support"; exit 1; }
+          done
+          if grep -rq -e fetch-web -e verify-web -e restore-web -e web_module \
+              -e wasm/ "$dest/Makefile" "$dest/.github" "$dest/scripts" \
+              "$dest/pubspec.yaml" "$dest/.gitattributes" "$dest/.pubignore"; then
+            echo "::error::The web module is still referenced without Web support"
+            exit 1
+          fi
 
       # The two upstream sources render different dependency lines, deny.toml
       # entries and workflow text; neither render above has upstream crates.
@@ -389,6 +407,9 @@ jobs:
             dart analyze scripts/test_example_ci.dart \
               scripts/verify_example_coverage.dart scripts/verify_example_library.dart
           fi
+          if [ -e scripts/web_module.dart ]; then
+            dart analyze scripts/web_module.dart
+          fi
           tests=(
             test/scripts/upstream_source_test.dart
             test/scripts/check_updates_test.dart
@@ -406,6 +427,10 @@ jobs:
           # Rendered only where there are upstream crates to check.
           if [ -e test/scripts/upstream_advisories_test.dart ]; then
             tests+=(test/scripts/upstream_advisories_test.dart)
+          fi
+          # Rendered only with Web support on.
+          if [ -e test/scripts/web_module_test.dart ]; then
+            tests+=(test/scripts/web_module_test.dart)
           fi
           # Rendered only with the integration tests on.
           for t in test/scripts/example_coverage_test.dart \
