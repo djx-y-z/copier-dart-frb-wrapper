@@ -9,6 +9,10 @@
 
 - **The `web_app_root` define, and the hook's search for a web app** (`template/hook/build.dart.jinja`, `template/README.md.jinja`, `template/CLAUDE.md.jinja`) — with the module a Flutter asset, there is no app to find. No project generated from the template has released them. The README's two web sections about the hook — the define, and the `flutter run -d chrome` that skipped the hook on Flutter 3.38 to 3.41 — give way to one on how the module reaches an app; `make run-example-web` no longer clears `example/web/pkg/` and the `dart_build` stamp.
 
+### Fixed
+
+- **A release commit gets through the pre-commit hook** (`template/.githooks/pre-commit.jinja`) — `make release` and `make release-frb` commit with `git commit`, which runs the hook, and the hook's make targets inherited the release's command-line variables, both in `MAKEFLAGS` and as environment variables: `make format-check` ran `dart format --output=none --set-exit-if-changed . --version X.Y.Z --yes` and failed, so with the hook installed (`make setup`) a release stopped at its commit. The hook now clears them first. Measured with `make release` on a throwaway clone of a generated project, with a local origin and a test signing key: the commit failed the hook before, and the signed commit, tag and push went through after.
+
 ## [4.27.1] - 2026-12-12
 
 ### Fixed

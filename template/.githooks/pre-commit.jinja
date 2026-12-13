@@ -44,6 +44,15 @@ done
 unset _dir
 export PATH
 
+# A commit made inside a make target (`make release` and `make release-frb`
+# commit through this hook) hands it that make's command-line variables, both
+# in MAKEFLAGS and as plain environment variables, and every make below would
+# read them: `make format-check` ran `dart format --output=none
+# --set-exit-if-changed . --version X.Y.Z --yes`. MAKEFLAGS goes, and with it
+# every such variable's way into a make of its own, and so does ARGS, the one
+# the checks below read.
+unset MAKEFLAGS MFLAGS MAKELEVEL ARGS
+
 # Report a missing toolchain as a missing toolchain. Without this the hook says
 # "Formatting check failed. Run 'make format'" when the real problem is that fvm
 # is not on PATH — which sends you looking at your code instead of your PATH.
