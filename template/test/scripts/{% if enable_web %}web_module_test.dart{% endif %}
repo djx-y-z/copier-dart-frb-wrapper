@@ -9,6 +9,22 @@ const _crate = 'demo_frb';
 
 List<int> _bytes(String text) => utf8.encode(text);
 
+/// A loader script as `make build-web` leaves it, declaring [global].
+List<int> _script(String global) =>
+    _bytes('var $global = (function(exports) {\n})({ __proto__: null });\n');
+
+/// The loader script of the module most tests use: it declares
+/// flutter_rust_bridge's default global, which [moduleGlobalName] gives for a
+/// directory with no bindings.
+const _js =
+    'var wasm_bindgen = (function(exports) {\n})({ __proto__: null });\n';
+
+/// Writes bindings that read the module by [global], as `make codegen` does.
+void _bindings(Directory dir, String global) =>
+    (File('${dir.path}/lib/src/rust/frb_generated.dart')
+          ..createSync(recursive: true))
+        .writeAsStringSync("      wasmBindgenName: '$global',\n");
+
 String _manifest({
   String crate = _crate,
   String version = '1.2.3',
@@ -19,12 +35,72 @@ String _manifest({
   'sha256':
       sha256 ??
       {
-        '$_crate.js': sha256Hex(_bytes('js')),
+        '$_crate.js': sha256Hex(_bytes(_js)),
         '${_crate}_bg.wasm': sha256Hex(_bytes('wasm')),
       },
 });
 
 void main() {
+  group('the global the loader script declares', () {
+    late Directory dir;
+
+    setUp(() => dir = Directory.systemTemp.createTempSync('web_module'));
+    tearDown(() => dir.deleteSync(recursive: true));
+
+    test("is flutter_rust_bridge's default without bindings that name one", () {
+      expect(moduleGlobalName(dir), 'wasm_bindgen');
+    });
+
+    test('is the one the generated bindings read the module by', () {
+      _bindings(dir, '${_crate}_wasm_bindgen');
+      expect(moduleGlobalName(dir), '${_crate}_wasm_bindgen');
+    });
+
+    test('is declared with var, which puts it on window', () {
+      expect(
+        moduleGlobalProblem(
+          _bytes('let a_wasm_bindgen = (function(exports) {\n'),
+          'a_wasm_bindgen',
+        ),
+        contains('`let a_wasm_bindgen`'),
+      );
+    });
+
+    test('is what the script opens by declaring', () {
+      expect(
+        moduleGlobalProblem(_script('a_wasm_bindgen'), 'a_wasm_bindgen'),
+        isNull,
+      );
+      expect(
+        moduleGlobalProblem(_script('wasm_bindgen'), 'a_wasm_bindgen'),
+        allOf(contains('`var wasm_bindgen`'), contains('`var a_wasm_bindgen`')),
+      );
+      expect(
+        moduleGlobalProblem(_bytes('not a loader script'), 'a_wasm_bindgen'),
+        contains('no global'),
+      );
+    });
+
+    test('keeps out a released module that declares another one', () {
+      _bindings(dir, '${_crate}_wasm_bindgen');
+      expect(
+        () => installReleasedModule(dir, _crate, '2.0.0', {
+          '$_crate.js': _script('wasm_bindgen'),
+          '${_crate}_bg.wasm': _bytes('wasm'),
+        }),
+        throwsA(
+          isA<WebModuleException>().having(
+            (e) => e.message,
+            'message',
+            contains('make release-frb'),
+          ),
+        ),
+      );
+      expect(Directory('${dir.path}/$webModuleDir').existsSync(), isFalse);
+      expect(File('${dir.path}/$webModuleManifestPath').existsSync(), isFalse);
+    });
+  });
+
   group('the module', () {
     test("is wasm-bindgen's loader script and the module it loads", () {
       expect(webModuleFileNames(_crate), ['$_crate.js', '${_crate}_bg.wasm']);
@@ -39,6 +115,23 @@ void main() {
       expect(
         webModuleChecksumsName(_crate, '1.2.3'),
         '$_crate-1.2.3-checksums.sha256',
+      );
+    });
+
+    test('is accepted only with an attestation for its tag and workflow', () {
+      // Nothing here can call gh, so this pins the call itself: without both
+      // flags any workflow of the repository, on any ref, would do.
+      final source = File('scripts/src/web_module.dart').readAsStringSync();
+      final call = source.substring(source.indexOf("'attestation',"));
+      expect(
+        call.substring(0, call.indexOf(']);')),
+        allOf(
+          contains("'verify',"),
+          contains("'--source-ref',"),
+          contains(r"'refs/tags/$tag',"),
+          contains("'--signer-workflow',"),
+          contains(r"'$webModuleRepository/$webModuleBuildWorkflow',"),
+        ),
       );
     });
 
@@ -107,7 +200,7 @@ void main() {
       final manifest = WebModuleManifest.parse(_manifest(), crate: _crate);
       expect(
         manifestMismatches(manifest, {
-          '$_crate.js': _bytes('js'),
+          '$_crate.js': _bytes(_js),
           '${_crate}_bg.wasm': _bytes('wasm'),
         }),
         isEmpty,
@@ -128,7 +221,7 @@ void main() {
     setUp(() => dir = Directory.systemTemp.createTempSync('web_module_run'));
     tearDown(() => dir.deleteSync(recursive: true));
 
-    void module(String into, {String js = 'js', String wasm = 'wasm'}) {
+    void module(String into, {String js = _js, String wasm = 'wasm'}) {
       Directory('${dir.path}/pkg/$into').createSync(recursive: true);
       File('${dir.path}/pkg/$into/$_crate.js').writeAsStringSync(js);
       File('${dir.path}/pkg/$into/${_crate}_bg.wasm').writeAsStringSync(wasm);
@@ -198,7 +291,7 @@ void main() {
     setUp(() => dir = Directory.systemTemp.createTempSync('web_module'));
     tearDown(() => dir.deleteSync(recursive: true));
 
-    void files({String js = 'js', String wasm = 'wasm', String into = 'wasm'}) {
+    void files({String js = _js, String wasm = 'wasm', String into = 'wasm'}) {
       Directory('${dir.path}/$into').createSync(recursive: true);
       File('${dir.path}/$into/$_crate.js').writeAsStringSync(js);
       File('${dir.path}/$into/${_crate}_bg.wasm').writeAsStringSync(wasm);
@@ -211,6 +304,13 @@ void main() {
 
     // What `make build-web` does after building: the module over wasm/.
     void installLocal() {
+      if (!File('${dir.path}/$localWasmBuildDir/$_crate.js').existsSync()) {
+        files(
+          js: 'var wasm_bindgen = (function(exports) {\n// local\n})();\n',
+          wasm: 'local wasm',
+          into: localWasmBuildDir,
+        );
+      }
       for (final name in webModuleFileNames(_crate)) {
         File(
           '${dir.path}/$localWasmBuildDir/$name',
@@ -280,9 +380,87 @@ void main() {
       );
     });
 
+    test('is refused when it declares another global than the bindings', () {
+      files();
+      manifest();
+      _bindings(dir, '${_crate}_wasm_bindgen');
+      expect(
+        () => verifyCommitted(dir, _crate),
+        throwsA(
+          isA<WebModuleException>().having(
+            (e) => e.message,
+            'message',
+            contains('`var ${_crate}_wasm_bindgen`'),
+          ),
+        ),
+      );
+    });
+
+    group('as staged, the way the pre-commit hook checks it', () {
+      void git(List<String> args) {
+        final result = Process.runSync('git', [
+          '-c',
+          'user.name=test',
+          '-c',
+          'user.email=test@invalid',
+          '-c',
+          'commit.gpgsign=false',
+          '-c',
+          'core.hooksPath=/dev/null',
+          ...args,
+        ], workingDirectory: dir.path);
+        expect(result.exitCode, 0, reason: '${result.stderr}');
+      }
+
+      // As the CLI does it: the index written out to a new directory.
+      WebModuleManifest? verifyStaged() {
+        final staged = Directory.systemTemp.createTempSync('staged');
+        try {
+          checkoutStaged(dir, staged);
+          return verifyCommitted(dir, _crate, moduleRoot: staged);
+        } finally {
+          staged.deleteSync(recursive: true);
+        }
+      }
+
+      setUp(() {
+        git(['init', '-q']);
+        files();
+        manifest();
+        git(['add', '.']);
+        git(['commit', '-q', '-m', 'release']);
+      });
+
+      test('reads the index, not the working tree', () {
+        installLocal();
+        expect(verifyStaged()?.version, '1.2.3');
+        git(['add', webModuleDir]);
+        expect(verifyStaged, throwsA(isA<WebModuleException>()));
+      });
+
+      test('lets a release through: the module and its manifest', () {
+        files(js: 'var wasm_bindgen = (function(exports) {\n// 2\n})();\n');
+        manifest('1.2.4', {
+          '$_crate.js': sha256Hex(
+            _bytes('var wasm_bindgen = (function(exports) {\n// 2\n})();\n'),
+          ),
+          '${_crate}_bg.wasm': sha256Hex(_bytes('wasm')),
+        });
+        git(['add', '.']);
+        expect(verifyStaged()?.version, '1.2.4');
+      });
+
+      test('keeps out a local build staged with a fetched manifest', () {
+        manifest('1.2.4');
+        installLocal();
+        git(['add', '.']);
+        expect(verifyStaged, throwsA(isA<WebModuleException>()));
+      });
+    });
+
     test('is installed with the manifest of its release', () {
       installReleasedModule(dir, _crate, '2.0.0', {
-        '$_crate.js': _bytes('js'),
+        '$_crate.js': _script('wasm_bindgen'),
         '${_crate}_bg.wasm': _bytes('wasm'),
       });
       final read = readManifest(dir, _crate)!;

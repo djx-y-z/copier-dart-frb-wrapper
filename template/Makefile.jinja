@@ -9,7 +9,7 @@
 # On Windows CI (Git Bash), use cmd to run fvm.bat from PATH:
 # Example: make build ARGS="--target x86_64-pc-windows-msvc" FVM="cmd //c fvm"
 
-.PHONY: help setup setup-fvm setup-rust-tools setup-frb-codegen setup-android{% if enable_protoc %} setup-protoc{% endif %}{% if enable_web %} setup-web{% endif %}{% if enable_fuzzing %} setup-fuzz{% endif %} codegen regen build build-android build-ios{% if enable_web %} build-web run-example-web test-web fetch-web check-web verify-web verify-web-release restore-web{% endif %}{% if enable_integration_tests %} test-example test-example-ci{% if enable_web %} test-example-web{% endif %} doctor drive-example build-example coverage-example create-consumer package-example-android package-example-ios package-example-macos verify-example-coverage verify-example-library{% endif %} test coverage analyze format format-check get clean version get-version check-new-{{ package_name }}-version{% if enable_upstream_advisories and upstream_crates %} check-upstream-advisories{% endif %} check-exists-{{ package_name }}-frb-release check-template-updates update-template check-targets check-msrv third-party-notices verify-third-party-notices verify-frb-pins verify-pub-limits{% if forbidden_features %} verify-feature-graph{% endif %} verify-android-alignment verify-release-artifacts verify-library-loads actionlint rust-audit rust-deny rust-check rust-check-ios rust-test rust-clippy{% if enable_web %} rust-clippy-web{% endif %} rust-doc rust-geiger{% if enable_fuzzing %} fuzz fuzz-list fuzz-seed{% endif %} doc publish publish-dry-run rust-update update-changelog update-evidence release-frb release setup-repo-protections
+.PHONY: help setup setup-fvm setup-rust-tools setup-frb-codegen setup-android{% if enable_protoc %} setup-protoc{% endif %}{% if enable_web %} setup-web{% endif %}{% if enable_fuzzing %} setup-fuzz{% endif %} codegen regen build build-android build-ios{% if enable_web %} build-web run-example-web test-web fetch-web check-web verify-web verify-web-staged verify-web-release restore-web{% endif %}{% if enable_integration_tests %} test-example test-example-ci{% if enable_web %} test-example-web{% endif %} doctor drive-example build-example coverage-example create-consumer package-example-android package-example-ios package-example-macos verify-example-coverage verify-example-library{% endif %} test coverage analyze format format-check get clean version get-version check-new-{{ package_name }}-version{% if enable_upstream_advisories and upstream_crates %} check-upstream-advisories{% endif %} check-exists-{{ package_name }}-frb-release check-template-updates update-template check-targets check-msrv third-party-notices verify-third-party-notices verify-frb-pins verify-pub-limits{% if forbidden_features %} verify-feature-graph{% endif %} verify-android-alignment verify-release-artifacts verify-library-loads actionlint rust-audit rust-deny rust-check rust-check-ios rust-test rust-clippy{% if enable_web %} rust-clippy-web{% endif %} rust-doc rust-geiger{% if enable_fuzzing %} fuzz fuzz-list fuzz-seed{% endif %} doc publish publish-dry-run rust-update update-changelog update-evidence release-frb release setup-repo-protections
 
 # FVM command - can be overridden to provide full path on Windows CI
 FVM ?= fvm
@@ -71,7 +71,9 @@ help:
 	@echo "    make restore-web                  - Put the committed wasm/ back after build-web"
 	@echo "    make fetch-web                    - Install the released WASM of the crate version (verified)"
 	@echo "    make verify-web                   - Check wasm/ is what web_module.json records (offline)"
+	@echo "    make verify-web-staged            - ...as staged: the pre-commit hook's check"
 	@echo "    make verify-web-release           - Check wasm/ is the released, attested module"
+	@echo "    make check-web                    - Check wasm/ fits this tree (release or local build)"
 	@echo "    make run-example-web              - Build WASM and run example/ in Chrome"
 	@echo "                                        Example: make run-example-web ARGS=\"--web-port=5599\""
 {%- endif %}
@@ -485,7 +487,7 @@ EXAMPLE_FLUTTER ?= flutter
 # build for a missing dependency — so nothing it watches changes now, and `dart
 # test`, `dart run` and an app's next build keep loading the download. The shared
 # download cache stays. The example has a cache of its own, and Flutter a stamp
-# above it that skips the hook altogether{% if enable_web %}; `run-example-web` says more on that{% endif %}.
+# above it that skips the hook altogether.
 # So does example_cli/, where `dart run` kept the download after `make build`.
 #
 # ⚠ `install_code_assets.stamp` as well, and that one is not about a local build.
@@ -571,6 +573,27 @@ build-web:
 	cd rust && wasm-pack build --target no-modules --release \
 		--out-dir target/wasm32 --out-name {{ crate_name }} --no-typescript
 	@rm -f rust/target/wasm32/.gitignore rust/target/wasm32/package.json
+# The global the loader script declares. wasm-bindgen calls it `wasm_bindgen` in
+# every package and wasm-pack cannot pass it another name, so two packages built
+# this way could not load in one web page: the second script's declaration
+# fails, and its calls reach the first module. It takes the name the generated
+# bindings read the module by (`wasmBindgenName` in
+# lib/src/rust/frb_generated.dart, which `make codegen` takes from
+# `wasm_bindgen_name` in flutter_rust_bridge.yaml), and `var` for wasm-bindgen's
+# `let`: a top-level `var` of a classic script is a property of `window`, where
+# the bindings look, so the loader needs no `Function` constructor and a page no
+# 'unsafe-eval'. Only the declaration the script opens with, once: a
+# wasm-bindgen that writes it any other way stops the build here, rather than
+# ship a module nothing can find.
+	@js=rust/target/wasm32/{{ crate_name }}.js; \
+	name=$$(sed -n "s/^ *wasmBindgenName: '\([A-Za-z_][A-Za-z0-9_]*\)',\$$/\1/p" lib/src/rust/frb_generated.dart); \
+	if [ -z "$$name" ]; then \
+		echo "lib/src/rust/frb_generated.dart names no wasmBindgenName: run make codegen"; exit 1; \
+	fi; \
+	if [ "$$(grep -ow wasm_bindgen "$$js" | wc -l | tr -d ' ')" != 1 ] || ! head -n 1 "$$js" | grep -q '^let wasm_bindgen = '; then \
+		echo "$$js does not open with the one declaration of wasm_bindgen this build renames: has wasm-bindgen's no-modules output changed?"; exit 1; \
+	fi; \
+	sed "1s/^let wasm_bindgen = /var $$name = /" "$$js" > "$$js.tmp" && mv "$$js.tmp" "$$js"
 # Stamp the crate version beside the module, and copy the lock file it was made
 # from: `make check-web`{% if enable_integration_tests %}, which `make test-example-web` runs first,{% endif %} accepts a
 # local build in wasm/ only when both match the tree. Nothing
@@ -584,17 +607,18 @@ build-web:
 # Then over the committed module in wasm/, which pubspec.yaml declares as the
 # package's web asset: what the example, and any app depending on this checkout,
 # loads. The tree shows it as changed, and it is never committed (`make
-# verify-web` and the release scripts refuse it); `make restore-web` puts the
-# committed module back. A plain copy, because the release workflow's WASM job
-# runs this target with no Dart SDK.
+# verify-web`, the release scripts and the pre-commit hook refuse it); `make
+# restore-web` puts the committed module back. A plain copy, because the
+# release workflow's WASM job runs this target with no Dart SDK.
 	@mkdir -p wasm
 	@cp rust/target/wasm32/{{ crate_name }}.js rust/target/wasm32/{{ crate_name }}_bg.wasm wasm/
 	@echo ""
 	@echo "Build complete! WASM in rust/target/wasm32/ and wasm/ (crate $$(cat rust/target/wasm32/.crate-version))"
 
 # The committed module: `make release` installs the released module of the
-# version it releases, checked against the release's checksums file and build
-# attestation, and commits it with web_module.json. Between releases:
+# crate version in rust/Cargo.toml, checked against the release's checksums
+# file and build attestation, and commits it with web_module.json. Between
+# releases:
 #   fetch-web           that module, for the crate version in rust/Cargo.toml
 #   verify-web          wasm/ holds what web_module.json records, and nothing
 #                       else (no network)
@@ -603,9 +627,10 @@ build-web:
 #                       version in rust/Cargo.toml, too (publishing)
 #   restore-web         the committed module, after `make build-web`
 #   check-web           wasm/ is the committed release of the crate version, or
-#                       a `make build-web` of this tree (the web test targets)
+#                       a local build stamped with this tree's crate version
+#                       and lock file{% if enable_integration_tests %} (`make test-example-web` runs it){% endif %}
 # See scripts/src/web_module.dart. fetch-web and verify-web-release need an
-# authenticated gh.
+# authenticated gh, 2.68.0 or later (`attestation verify --source-ref`).
 fetch-web:
 	$(FVM) dart scripts/web_module.dart fetch
 
@@ -615,6 +640,12 @@ check-web:
 verify-web:
 	@$(FVM) dart scripts/web_module.dart verify
 
+# The pre-commit hook's check: wasm/ and web_module.json as staged, which is
+# what the commit records. A target of its own, not ARGS: make release runs
+# verify-web through publish-dry-run with its own ARGS in the environment.
+verify-web-staged:
+	@$(FVM) dart scripts/web_module.dart verify --staged
+
 verify-web-release:
 	$(FVM) dart scripts/web_module.dart verify-release $(ARGS)
 
@@ -622,10 +653,12 @@ verify-web-release:
 # those HEAD does not hold (before the first release, all of them) are removed.
 restore-web:
 	@files="wasm/{{ crate_name }}.js wasm/{{ crate_name }}_bg.wasm web_module.json"; \
-	known=$$(git ls-files -- $$files); \
-	if [ -n "$$known" ]; then git restore --source=HEAD --staged --worktree -- $$known || exit 1; fi; \
 	for f in $$files; do \
-		git ls-files --error-unmatch -- "$$f" >/dev/null 2>&1 || rm -f "$$f"; \
+		if git cat-file -e "HEAD:$$f" 2>/dev/null; then \
+			git restore --source=HEAD --staged --worktree -- "$$f" || exit 1; \
+		else \
+			git rm -q --cached --ignore-unmatch -- "$$f" >/dev/null; rm -f "$$f"; \
+		fi; \
 	done; \
 	if [ -f web_module.json ]; then \
 		echo "wasm/ holds the committed module again."; \
@@ -729,8 +762,8 @@ test-web:
 # after changing rust/.
 {%- if enable_web %}
 # The browser has no hook to ask: it loads wasm/, which `make test-example-web`
-# holds to the committed release of the crate version or a `make build-web` of
-# this tree (`make check-web`).
+# holds to the committed release of the crate version or a local build stamped
+# with this tree's crate version and lock file (`make check-web`).
 {%- endif %}
 #
 # `flutter test` forces debug mode. `drive-example` below is for the other modes.
@@ -789,7 +822,8 @@ build-example:
 #
 # Pass a chromedriver matching the browser, as for `test-web`; it is never
 # downloaded. For example/, the module in wasm/ is checked first: the committed
-# release of the crate version, or a `make build-web` of this tree.
+# release of the crate version, or a local build stamped with this tree's crate
+# version and lock file.
 CHROMEDRIVER_PORT ?= 4444
 
 test-example-web:

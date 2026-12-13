@@ -28,10 +28,6 @@ const _moduleAssetDir = 'packages/$_packageName/wasm';
 const _moduleScript = '{{ crate_name }}.js';
 const _moduleWasm = '{{ crate_name }}_bg.wasm';
 
-/// The global the `no-modules` script declares, under the name
-/// flutter_rust_bridge reads it by (`wasmBindgenName`).
-const _wasmBindgenName = 'wasm_bindgen';
-
 /// Web doesn't have isolates in the same way, use a constant.
 int getIsolateId() => 0;
 
@@ -60,42 +56,52 @@ void countIsolateInLibrary(ExternalLibrary library) {}
 /// app of a workspace was being built, and Flutter's master no longer runs
 /// hooks for a web build while data assets are off.
 ///
+/// [wasmBindgenName] is the global the module's script declares, the name
+/// the generated bindings read the module by (their `wasmBindgenName`, from
+/// `wasm_bindgen_name` in flutter_rust_bridge.yaml), after which `make
+/// build-web` names the script's global. wasm-bindgen's own name,
+/// `wasm_bindgen`, is every package's, and two packages that kept it could not
+/// load in one page.
+///
 /// Both URLs are asked of Flutter's asset manager ([webAssetUrl]) rather than
 /// built from one prefix. Under `flutter build web --web-content-hash`
 /// (Flutter 3.50 and later) each file is renamed by its own hash, which only
 /// the asset manager knows, and the asset base an app sets applies to both.
 /// Otherwise this does what `initializeWasmModule` of flutter_rust_bridge
 /// 2.13.0 does, and has to be read against it again at every
-/// flutter_rust_bridge upgrade. Three differences are deliberate:
+/// flutter_rust_bridge upgrade. Four differences are deliberate:
 ///
 /// - The module's URL is handed to wasm-bindgen's init function. That loader
-///   hands it none, and the function then derives the URL from the script's,
-///   which content hashing breaks.
+///   calls the function through `Function.prototype.call`, which passes the
+///   URL as `this` and no argument, so the function derives the URL from the
+///   script's, which content hashing breaks.
+/// - No `Function` constructor. That loader copies the script's `let` global
+///   onto `window` through one, which a page's Content Security Policy allows
+///   only with 'unsafe-eval'; `make build-web` declares it with `var`, already
+///   a property of `window`.
 /// - A file that does not load is an error, rather than a wait that never
 ///   ends.
 /// - No warning about cross-origin isolation, which flutter_rust_bridge only
 ///   logs.
-Future<ExternalLibrary> loadWebModule() async {
+Future<ExternalLibrary> loadWebModule(String wasmBindgenName) async {
   final scriptUrl = webAssetUrl('$_moduleAssetDir/$_moduleScript');
   final wasmUrl = webAssetUrl('$_moduleAssetDir/$_moduleWasm');
   await _ensureServed(scriptUrl);
   await _loadScript(scriptUrl);
-  // The `no-modules` script declares `let wasm_bindgen` at the top level of a
-  // classic script: a global binding, but not a property of `window`, which is
-  // where flutter_rust_bridge looks for it. Its loader copies it over the same
-  // way, through the Function constructor.
-  try {
-    _function(
-      'window.$_wasmBindgenName = $_wasmBindgenName;'.toJS,
-    ).callAsFunction();
-  } catch (e) {
+  // `make build-web` declares the script's global with `var` at the top level
+  // of a classic script, which makes it a property of `window`, where the
+  // bindings look for it.
+  final global = globalContext.getProperty<JSAny?>(wasmBindgenName.toJS);
+  if (global == null || !global.isA<JSFunction>()) {
     throw StateError(
-      '$scriptUrl loaded, but `$_wasmBindgenName` could not be read from it '
-      '($e): what is served there is not the module loader script, or a '
-      "Content Security Policy forbids the Function constructor ('unsafe-eval').",
+      '$scriptUrl loaded, but put no `$wasmBindgenName` on window: what is '
+      "served there is not this package's module loader script, or one that "
+      'declares another global. A module built before the bindings named this '
+      'one needs a new crate release; bindings generated before the module '
+      'need `make codegen`, then `make build-web`.',
     );
   }
-  final init = globalContext.getProperty<JSFunction>(_wasmBindgenName.toJS);
+  final init = globalContext.getProperty<JSFunction>(wasmBindgenName.toJS);
   // One object, as wasm-bindgen's init function takes it from 0.2.93 on
   // (rust/Cargo.toml asks for no older): positional arguments log a
   // deprecation warning there.
@@ -106,8 +112,10 @@ Future<ExternalLibrary> loadWebModule() async {
     await _ensureServed(wasmUrl);
     throw StateError('The WASM module $wasmUrl did not load: $e');
   }
-  // flutter_rust_bridge's default `wasmBindgenName` is [_wasmBindgenName].
-  return ExternalLibrary(debugInfo: 'script=$scriptUrl wasm=$wasmUrl');
+  return ExternalLibrary(
+    debugInfo: 'script=$scriptUrl wasm=$wasmUrl',
+    wasmBindgenName: wasmBindgenName,
+  );
 }
 
 /// Throws a [StateError] when [url] is not served, with what to do about it.
@@ -159,9 +167,6 @@ Future<void> _loadScript(String url) {
   (document['head']! as JSObject).callMethod<JSAny?>('append'.toJS, script);
   return loaded.future;
 }
-
-@JS('Function')
-external JSFunction _function(JSString body);
 
 @JS('fetch')
 external JSPromise<_Response> _fetch(JSString url);

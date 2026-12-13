@@ -116,8 +116,11 @@ class {{ package_name | to_camel }} {
 {%- if enable_web %}
     // On web, the WASM module this package ships as a Flutter asset; see
     // loadWebModule for why it is not flutter_rust_bridge's default loader.
+    // Its global is the name the generated bindings read it by.
     if (platform.kIsWeb) {
-      return platform.loadWebModule();
+      return platform.loadWebModule(
+        RustLib.kDefaultExternalLibraryLoaderConfig.wasmBindgenName,
+      );
     }
 {%- endif %}
     // coverage:ignore-end

@@ -96,18 +96,23 @@ workspace — under `assets/packages/{{ package_name }}/wasm/`, and `init()` loa
 
 - **Served from `assets/`.** A server or a Content Security Policy that lets a page fetch
   only from some paths has to let it fetch `{{ crate_name }}.js` and `{{ crate_name }}_bg.wasm` from there.
-- **Content Security Policy.** `script-src` has to allow `'unsafe-eval'`: like
-  flutter_rust_bridge's own loader, `init()` runs one line through the `Function`
-  constructor. Compiling the module needs `'wasm-unsafe-eval'` (or `'unsafe-eval'`). A page
-  that requires Trusted Types for scripts cannot load it.
+- **Content Security Policy.** `init()` adds `{{ crate_name }}.js` as a `<script>` element and
+  compiles the module, so `script-src` has to allow that URL and `'wasm-unsafe-eval'` (or
+  `'unsafe-eval'`). Nothing goes through the `Function` constructor, so `'unsafe-eval'` itself
+  is not needed. A page that requires Trusted Types for scripts cannot load it.
 - **Flutter only.** A web app built without Flutter (`dart compile js`) gets no Flutter
   assets, so `init()` stops with an error naming the URL it could not load.
+- **Next to other packages.** The module declares a global of its own,
+  `{{ crate_name }}_wasm_bindgen`, so the app can use other flutter_rust_bridge packages on the
+  web as well. Two packages that both keep wasm-bindgen's default name, `wasm_bindgen`, cannot
+  load in one page.
 - **Flutter before 3.41** does not read `platforms: [web]` on an asset, so it bundles the
   module into Android, iOS and desktop builds too, which never load it. Flutter 3.41 and
   later leave it out.
-- **From git.** The module is committed, so a `git:` dependency has it as well. On `main`
-  it is the module of the last release, which can lag a native crate released since: a
-  version tag always carries its own.
+- **From git.** The module is committed with each release, so a `git:` dependency has it
+  as well: depend on a version tag (`vX.Y.Z`), which carries the module its bindings were
+  built for. Between a native crate's release and the next package release, `main` can hold
+  bindings and a module that do not match.
 - **Earlier versions** copied the module into your app's `web/pkg/` with a build hook. That
   directory, and any `.gitignore` line for it, can go.
 
@@ -185,8 +190,9 @@ make test
 
 ### Building Native Libraries
 
-Native libraries are pre-built and downloaded automatically via build hooks.
-If you need to build them locally:
+Native libraries are pre-built and downloaded automatically via build hooks{% if enable_web %},
+and the web's WASM module ships in the package, in `wasm/`{% endif %}. If you need to build them
+locally:
 
 ```bash
 # Build for current platform
@@ -201,8 +207,9 @@ make build-android
 # Build for iOS (device and both simulators)
 make build-ios
 {% if enable_web %}
-# Build for Web (WASM)
+# Build for Web (WASM): installed over the committed wasm/
 make build-web
+make restore-web    # back to the committed module
 {%- endif %}
 ```
 

@@ -174,6 +174,22 @@ staged_touches_rust() {
 
     [ -n "$changed" ]
 }
+{%- if enable_web %}
+
+# The web module enters git with a release only: `make release` commits it
+# together with web_module.json. GitHub keeps the commits of every pull request
+# for good, and pub clones a `git:` dependency with all of them, so a local
+# build committed by mistake would stay in every such clone. A commit that
+# touches wasm/ or the manifest has to record a module the manifest describes,
+# and that is checked on the index, which is what the commit records.
+if ! git diff --cached --quiet -- wasm web_module.json; then
+    if ! make verify-web-staged; then
+        echo -e "${RED}This commit would record a WASM module that is not what web_module.json records.${NC}"
+        echo -e "${YELLOW}A local build (make build-web) is never committed: 'git restore --staged wasm/' leaves it out of the commit, 'make restore-web' puts the committed module back.${NC}"
+        exit 1
+    fi
+fi
+{%- endif %}
 
 echo -e "${YELLOW}Running pre-commit checks...${NC}"
 

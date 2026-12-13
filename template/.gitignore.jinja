@@ -66,7 +66,12 @@ __pycache__/
 # Example Podfile.lock (not committed for library packages)
 example/ios/Podfile.lock
 example/macos/Podfile.lock
-
+{% if enable_web %}
+# Where the build hook of template versions before the web module became a
+# package asset put it; nothing writes here now. Kept ignored so a copy left in
+# a working tree is not committed: delete the directory once it is gone.
+example/web/pkg/
+{% endif %}
 # FRB generated (optional: you may want to track these)
 # lib/src/rust/frb_generated*.dart
 # rust/src/frb_generated.rs

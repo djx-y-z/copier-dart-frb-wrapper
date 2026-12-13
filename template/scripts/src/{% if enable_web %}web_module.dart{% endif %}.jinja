@@ -20,7 +20,10 @@
 ///   version, accepted only when the archive matches the release's checksums
 ///   file AND its build attestation names the release tag and the build
 ///   workflow. The checksums file alone vouches for nothing: whoever can edit
-///   the release can replace both.
+///   the release can replace both. [installReleasedModule] also wants the
+///   loader script to declare the global the bindings read the module by
+///   ([moduleGlobalName]): a crate released before that name was set has to
+///   be released again.
 /// - [checkWorkingModule] (`make check-web`{% if enable_integration_tests %}, run by `make test-example-web`{% endif %}):
 ///   the module a run will load is the committed release of the crate version
 ///   in rust/Cargo.toml, or a local build stamped with that version and lock
@@ -218,14 +221,19 @@ List<String> strayEntries(Directory dir, String crate) {
 String _baseName(FileSystemEntity entity) =>
     entity.uri.pathSegments.lastWhere((segment) => segment.isNotEmpty);
 
-/// Offline: [webModuleDir] holds the module's files and nothing else, and they
-/// are what the manifest records. Returns that manifest, or null when there is
-/// neither a manifest nor files: nothing to check (no release yet).
-WebModuleManifest? verifyCommitted(Directory packageDir, String crate) {
-  final strays = strayEntries(
-    Directory('${packageDir.path}/$webModuleDir'),
-    crate,
-  );
+/// Offline: [webModuleDir] holds the module's files and nothing else, they
+/// are what the manifest records, and the loader script declares the global
+/// the bindings read it by. Returns that manifest, or null when there is
+/// neither a manifest nor files: nothing to check (no release yet). The module
+/// and the manifest are read under [moduleRoot] ([packageDir] by default; see
+/// [checkoutStaged]), the bindings under [packageDir].
+WebModuleManifest? verifyCommitted(
+  Directory packageDir,
+  String crate, {
+  Directory? moduleRoot,
+}) {
+  final root = moduleRoot ?? packageDir;
+  final strays = strayEntries(Directory('${root.path}/$webModuleDir'), crate);
   if (strays.isNotEmpty) {
     throw WebModuleException(
       '$webModuleDir/ holds ${strays.join(', ')}, which is not the module. '
@@ -234,11 +242,8 @@ WebModuleManifest? verifyCommitted(Directory packageDir, String crate) {
       'nothing else.',
     );
   }
-  final files = readModuleFiles(
-    Directory('${packageDir.path}/$webModuleDir'),
-    crate,
-  );
-  final manifest = readManifest(packageDir, crate);
+  final files = readModuleFiles(Directory('${root.path}/$webModuleDir'), crate);
+  final manifest = readManifest(root, crate);
   if (manifest == null) {
     if (files.values.any((bytes) => bytes != null)) {
       throw WebModuleException(
@@ -259,7 +264,48 @@ WebModuleManifest? verifyCommitted(Directory packageDir, String crate) {
       'one with its manifest.',
     );
   }
+  final global = moduleGlobalProblem(
+    files['$crate.js']!,
+    moduleGlobalName(packageDir),
+  );
+  if (global != null) {
+    throw WebModuleException(
+      'The committed module (crate ${manifest.version}) does not fit the '
+      'bindings: $global. A module released before they named it needs a new '
+      'crate release and `make fetch-web`; bindings older than it need '
+      '`make codegen`.',
+    );
+  }
   return manifest;
+}
+
+/// Writes [webModuleDir] and [webModuleManifestPath] as the index holds them,
+/// which is what the next commit records, under [into] for [verifyCommitted].
+void checkoutStaged(Directory packageDir, Directory into) {
+  final listed = Process.runSync('git', [
+    'ls-files',
+    '-z',
+    '--',
+    webModuleDir,
+    webModuleManifestPath,
+  ], workingDirectory: packageDir.path);
+  if (listed.exitCode != 0) {
+    throw WebModuleException('git ls-files failed: ${listed.stderr}');
+  }
+  final paths = (listed.stdout as String)
+      .split('\u0000')
+      .where((path) => path.isNotEmpty)
+      .toList();
+  if (paths.isEmpty) return;
+  final checkout = Process.runSync('git', [
+    'checkout-index',
+    '--prefix=${into.path}/',
+    '--',
+    ...paths,
+  ], workingDirectory: packageDir.path);
+  if (checkout.exitCode != 0) {
+    throw WebModuleException('git checkout-index failed: ${checkout.stderr}');
+  }
 }
 
 /// Downloads the module released for [version], checked against the
@@ -326,8 +372,9 @@ Future<Map<String, List<int>>> downloadReleasedModule({
   ]);
   if (attested.exitCode != 0) {
     throw WebModuleException(
-      '$archiveName from $tag has no attestation from $webModuleBuildWorkflow '
-      'on refs/tags/$tag:\n'
+      '$archiveName from $tag could not be verified as built by '
+      '$webModuleBuildWorkflow on refs/tags/$tag (gh attestation verify; it '
+      'also fails for a gh too old for --source-ref, or not logged in):\n'
       '${'${attested.stdout}\n${attested.stderr}'.trim()}',
     );
   }
@@ -352,13 +399,57 @@ Future<Map<String, List<int>>> downloadReleasedModule({
   };
 }
 
-/// Installs [files] in [webModuleDir] and records them as release [version].
+/// The global the module's loader script has to declare: the name the
+/// generated bindings read the module by (`wasmBindgenName` in
+/// lib/src/rust/frb_generated.dart, which `make codegen` takes from
+/// `wasm_bindgen_name` in flutter_rust_bridge.yaml), or flutter_rust_bridge's
+/// default without one. `make build-web` gives the script this name.
+String moduleGlobalName(Directory packageDir) {
+  final bindings =
+      readIfPresent(
+        File('${packageDir.path}/lib/src/rust/frb_generated.dart'),
+      ) ??
+      '';
+  return RegExp(
+        r"wasmBindgenName: '([A-Za-z_$][\w$]*)'",
+      ).firstMatch(bindings)?.group(1) ??
+      'wasm_bindgen';
+}
+
+/// Null when [script], the module's loader script, opens by declaring
+/// [global] with `var`, as `make build-web` writes it; otherwise what it
+/// declares instead.
+String? moduleGlobalProblem(List<int> script, String global) {
+  final firstLine = utf8.decode(script, allowMalformed: true).split('\n').first;
+  final declared = RegExp(
+    r'^(let|var) ([A-Za-z_$][\w$]*) = ',
+  ).firstMatch(firstLine);
+  if (declared?.group(1) == 'var' && declared?.group(2) == global) return null;
+  return 'its loader script declares '
+      '${declared == null ? 'no global' : '`${declared.group(1)} ${declared.group(2)}`'}, '
+      'not `var $global`, the global the bindings read it by';
+}
+
+/// Installs [files] in [webModuleDir] and records them as release [version],
+/// once its loader script declares the global the bindings read it by.
 void installReleasedModule(
   Directory packageDir,
   String crate,
   String version,
   Map<String, List<int>> files,
 ) {
+  final problem = moduleGlobalProblem(
+    files['$crate.js'] ?? const [],
+    moduleGlobalName(packageDir),
+  );
+  if (problem != null) {
+    throw WebModuleException(
+      'The released module of crate $version does not fit this tree: '
+      '$problem. A module built before the bindings named it needs a new '
+      'crate release (`make release-frb`), then this; bindings older than the '
+      'module need `make codegen`.',
+    );
+  }
   final dir = Directory('${packageDir.path}/$webModuleDir')
     ..createSync(recursive: true);
   for (final MapEntry(:key, :value) in files.entries) {

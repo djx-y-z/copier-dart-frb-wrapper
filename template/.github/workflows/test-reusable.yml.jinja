@@ -434,7 +434,15 @@ jobs:
       # version to rust/Cargo.toml's.
       - name: Verify the committed web module
         if: matrix.name == 'Linux x86_64'
-        run: make verify-web-release
+        # Online (the release, the attestation API, Sigstore's trust root):
+        # three tries, so a passing outage does not fail every pull request.
+        # A module that is not the release fails all three.
+        run: |
+          for attempt in 1 2 3; do
+            make verify-web-release && exit 0
+            [ "$attempt" = 3 ] || sleep 30
+          done
+          exit 1
         shell: bash
         env:
           GH_TOKEN: ${{"{{"}} github.token {{"}}"}}

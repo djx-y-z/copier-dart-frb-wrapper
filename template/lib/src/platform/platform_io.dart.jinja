@@ -147,7 +147,7 @@ void countIsolateInLibrary(ExternalLibrary library) {
 
 /// Native platforms load no WASM module: the web's loader, never called here.
 // coverage:ignore-start
-Future<ExternalLibrary> loadWebModule() =>
+Future<ExternalLibrary> loadWebModule(String wasmBindgenName) =>
     throw UnsupportedError('The WASM module is loaded on the web only.');
 // coverage:ignore-end
 

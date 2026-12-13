@@ -52,6 +52,11 @@ make build-ios                          # Build for iOS (device + both simulator
 make build-ios ARGS="--target aarch64-apple-ios-sim"  # Build for one iOS target
 {%- if enable_web %}
 make build-web                          # Build WASM, install it in wasm/ (restore-web undoes)
+make fetch-web                          # Install the released module of the crate version (verified)
+make verify-web                         # Check wasm/ against web_module.json (offline)
+make verify-web-release                 # ...and against the attested release (needs gh)
+make restore-web                        # Put the committed wasm/ back
+make check-web                          # Check wasm/ fits this tree before a web run
 {%- endif %}
 ```
 
@@ -94,33 +99,56 @@ consumer's build.
 ⚠ **The web's WASM module is committed, in `wasm/`, and `web_module.json`
 records which release it is** — the crate version and the SHA256 of both files.
 pubspec.yaml declares `wasm/` as a web-only Flutter asset, so Flutter bundles
-the module into every web app that depends on the package, and `init()` loads it
-from `assets/packages/{{ package_name }}/wasm/`. No build hook is involved on the web.
+the module into every web app that depends on the package (and, before Flutter
+3.41, which ignores `platforms:`, into native builds too, which never load it),
+and `init()` loads it from `assets/packages/{{ package_name }}/wasm/`. No build hook is
+involved on the web.
 
 - `make release` (stage 2) installs the module the native build released for the
   crate version (`make fetch-web`: checked against the release's checksums file
-  AND its build attestation, bound to the release tag and the build workflow)
-  and commits it with the release. publish.yml checks the tagged module against
+  AND its build attestation, bound to the release tag and the build workflow;
+  gh 2.68.0 or later) and commits it with the release. publish.yml checks the tagged module against
   the release again before the upload (`make verify-web-release`).
 - Every CI run checks that `wasm/` holds what `web_module.json` records and
-  nothing else, and that it is the module released for the crate version the
+  nothing else (an empty `.gitkeep` aside), and that it is the module released for the crate version the
   manifest names, build attestation included (`make verify-web-release`). A
   WASM diff cannot be reviewed, so a pull request that swaps the module has to
   change the manifest as well, and that is text. Publishing also holds the
   manifest to the crate version in `rust/Cargo.toml` (`ARGS=--current`).
 - `make build-web` builds the module (stamping `rust/target/wasm32/` with the
   crate version and a copy of `rust/Cargo.lock`) and installs it over the
-  committed one, so the example loads this tree's Rust. The tree shows it as
-  changed, and it is never committed: `make restore-web` puts the committed
-  module back. `make check-web`, which the web test targets run, accepts either
-  the committed release of the crate version or a local build stamped with the
-  tree's crate version and lock file.
+  committed one, so the example loads this tree's Rust. `git status` shows it,
+  and it is never committed (the pre-commit hook refuses a commit whose
+  `wasm/` is not what its `web_module.json` records): `make restore-web` puts
+  the committed module back. `make check-web`{% if enable_integration_tests %}, which `make test-example-web` runs
+  first for example/,{% endif %} accepts either the committed release of the crate version or a
+  local build stamped with the tree's crate version and lock file: one from
+  older Rust under the same version and lock file passes, as on the native
+  side.
 
 ⚠ **Between stage 1 and stage 2, `wasm/` holds the previous release's module**
 while `rust/Cargo.toml` already names the new crate: the stage-1 tag is built
 before any module of its version exists. `make check-web` refuses that state,
 so build the module (`make build-web`) or fetch it (`make fetch-web`, once the
-release exists).
+release exists), and put the committed one back (`make restore-web`) before
+`make release`, which refuses a changed `wasm/`. Before the package's first
+release with a module, `wasm/` holds only `.gitkeep`: a `git:` dependency on
+`main` then gets no module, and a web run of the example needs `make build-web`.
+
+⚠ **The module's global is `wasm_bindgen_name` in `flutter_rust_bridge.yaml`**
+(`{{ crate_name }}_wasm_bindgen`), not wasm-bindgen's `wasm_bindgen`, which is every
+package's: with that, two packages built from this template could not load in
+one web page. `make codegen` writes the name into the bindings, which read the
+module by it (`wasmBindgenName` in `lib/src/rust/frb_generated.dart`), and `make
+build-web` takes it from them for the loader script's global, declared with
+`var`: a property of `window`, where the bindings look, so `init()` runs nothing
+through the `Function` constructor and a page needs no 'unsafe-eval'. Changing
+the name takes `make codegen` and a new crate release: `make fetch-web`, and so
+`make release`, refuses a released module whose script declares another one,
+and `make verify-web` and CI refuse such a committed module.
+flutter_rust_bridge's worker pool, which runs bridged functions that are
+neither `#[frb(sync)]` nor `async`, keeps reading `wasm_bindgen`: this web
+build has no threads for it, so keep functions the web calls sync or async.
 {% endif %}
 ⚠ **`make build` stamps the host library{% if enable_web %} the same way,{% endif %} in
 `rust/target/release/.crate-version`, and the hook refuses a local library
@@ -253,8 +281,9 @@ the host's half.
 the host, `make build-android` / `make build-ios` for a device. With none of those it
 downloads the release of the crate version in `rust/Cargo.toml`, which is how CI
 tests a release.{% if enable_web %} The browser loads `wasm/` instead: `make build-web` puts this
-tree's module there, and `make test-example-web` accepts only that or the
-committed release of the crate version (`make check-web`).{% endif %}
+tree's module there, and `make test-example-web` accepts only a local build
+stamped with this tree's crate version and lock file, or the committed release
+of the crate version (`make check-web`).{% endif %}
 
 ⚠ **A new bridged function needs a test here, or `make coverage-example` fails.**
 That is what keeps "every capability of the library" true as the library grows: it
@@ -781,7 +810,7 @@ described as our features.
 | Android arm64 | aarch64-linux-android | lib{{ crate_name }}.so |
 | Android arm32 | armv7-linux-androideabi | lib{{ crate_name }}.so |
 | Android x86_64 | x86_64-linux-android | lib{{ crate_name }}.so |
-{% if enable_web %}| Web (WASM) | wasm32-unknown-unknown | {{ crate_name }}.wasm |
+{% if enable_web %}| Web (WASM) | wasm32-unknown-unknown | {{ crate_name }}_bg.wasm (+ {{ crate_name }}.js) |
 {% endif %}
 
 ## Security Considerations

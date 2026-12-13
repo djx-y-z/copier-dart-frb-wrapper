@@ -5,6 +5,7 @@
 /// Usage (through make):
 ///   fvm dart scripts/web_module.dart fetch           # make fetch-web
 ///   fvm dart scripts/web_module.dart verify          # make verify-web
+///   fvm dart scripts/web_module.dart verify --staged # make verify-web-staged
 ///   fvm dart scripts/web_module.dart verify-release  # make verify-web-release
 ///   fvm dart scripts/web_module.dart verify-release --current
 ///   fvm dart scripts/web_module.dart check           # make check-web
@@ -28,12 +29,14 @@ Future<void> main(List<String> args) async {
       args.length == 2 &&
       args.first == 'verify-release' &&
       args.last == '--current';
-  if ((args.length != 1 && !current) ||
+  final staged =
+      args.length == 2 && args.first == 'verify' && args.last == '--staged';
+  if ((args.length != 1 && !current && !staged) ||
       args.first == '--help' ||
       args.first == '-h') {
     print(
       'Usage: fvm dart scripts/web_module.dart '
-      '<fetch|verify|verify-release [--current]|check>',
+      '<fetch|verify [--staged]|verify-release [--current]|check>',
     );
     exit(args.length == 1 ? 0 : 2);
   }
@@ -60,11 +63,22 @@ Future<void> main(List<String> args) async {
           '(checksum and build attestation verified).',
         );
       case 'verify':
-        final manifest = verifyCommitted(packageDir, crate);
+        // --staged: what the next commit records (the pre-commit hook).
+        final index = staged
+            ? Directory.systemTemp.createTempSync('web_module_staged')
+            : null;
+        final WebModuleManifest? manifest;
+        try {
+          if (index != null) checkoutStaged(packageDir, index);
+          manifest = verifyCommitted(packageDir, crate, moduleRoot: index);
+        } finally {
+          index?.deleteSync(recursive: true);
+        }
+        final which = staged ? 'staged' : 'committed';
         logSuccess(
           manifest == null
-              ? 'No WASM module is committed yet: nothing to check.'
-              : 'The committed WASM module is what $webModuleManifestPath '
+              ? 'No WASM module is $which yet: nothing to check.'
+              : 'The $which WASM module is what $webModuleManifestPath '
                     'records (crate ${manifest.version}).',
         );
       case 'verify-release':
