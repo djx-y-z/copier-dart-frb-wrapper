@@ -7,6 +7,11 @@
 # this template, on 2026-11-03, that was ten job runs across two pushes of one
 # pull request, and `test / Test (macOS ARM64)` is a required check: each one held
 # the pull request until someone re-ran it.
+{%- if enable_integration_tests %}
+# On 2026-12-14 it was six job runs of a release's checks of the published
+# package, in two attempts after the upload: the version was on pub.dev, and
+# the release's run stayed red until they were re-run by hand.
+{%- endif %}
 #
 # Running such a job again cannot hide anything, since nothing in it ran, so
 # this does it, twice at most (`run_attempt < 3`). Possibly only once: GitHub
@@ -23,6 +28,12 @@
 #   to read;
 {%- endif %}
 # - a cancelled run, which concludes `cancelled` rather than `failure`;
+{%- if enable_integration_tests %}
+# - a run of `publish.yml` in which a job failed that is not a check of the
+#   published package (`verify-published`, `verify-published-on-stable`): the
+#   jobs before the upload hold the release, and running one again would queue
+#   the upload with it, which is for the person releasing to start;
+{%- endif %}
 # - a run a newer one has replaced. It is not worth a runner, and in a pull
 #   request's concurrency group its re-run would cancel the newer one. "Newer"
 #   means of the same branch from the same repository: two forks' `main` are
@@ -42,7 +53,7 @@ name: Re-run jobs that got no runner
 
 on:
   workflow_run:
-    workflows: ["Tests"{% if enable_integration_tests %}, "Integration Tests"{% endif %}]
+    workflows: ["Tests"{% if enable_integration_tests %}, "Integration Tests", "Publish to pub.dev"{% endif %}]
     types: [completed]
 
 # Re-running needs actions: write; the annotations that say why a job never
@@ -70,6 +81,9 @@ jobs:
           EVENT: ${{"{{"}} github.event.workflow_run.event {{"}}"}}
           HEAD_REPO: ${{"{{"}} github.event.workflow_run.head_repository.full_name {{"}}"}}
           TITLE: ${{"{{"}} github.event.workflow_run.display_title {{"}}"}}
+{%- if enable_integration_tests %}
+          WORKFLOW_PATH: ${{"{{"}} github.event.workflow_run.path {{"}}"}}
+{%- endif %}
         run: |
           set -euo pipefail
 
@@ -102,6 +116,21 @@ jobs:
 
           count=0
           while IFS=$'\t' read -r id steps name; do
+{%- if enable_integration_tests %}
+            # In a release's run, its checks of the published package alone
+            # (see the top of this file). The rerun below takes every job that
+            # failed, so one other job leaves the whole run. The run is known
+            # by its file: its name is its run-name when a workflow sets one.
+            if [ "$WORKFLOW_PATH" = .github/workflows/publish.yml ]; then
+              case "$name" in
+                'verify-published / '* | 'verify-published-on-stable / '*) ;;
+                *)
+                  echo "Job \"$name\" of a release is not a check of the published package, so the run is left as it is."
+                  exit 0
+                  ;;
+              esac
+            fi
+{%- endif %}
             if [ "$steps" -gt 0 ]; then
               echo "Job \"$name\" started and failed, so the run is left as it is."
               exit 0
