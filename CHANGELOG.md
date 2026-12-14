@@ -1,3 +1,9 @@
+## [Unreleased]
+
+### Fixed
+
+- **The staged module check compares the bytes a commit records** (`template/scripts/src/{% if enable_web %}web_module.dart{% endif %}.jinja`, `template/test/scripts/{% if enable_web %}web_module_test.dart{% endif %}`) — `make verify-web-staged`, which the pre-commit hook runs, wrote the staged module out with `git checkout-index`, and that applies the checkout's line-ending conversion: under `core.autocrlf=true`, Windows' default, a loader script without a `binary` attribute came out with CRLF and no longer matched its manifest. The template's `.gitattributes` gives the module that attribute, so a generated project's hook was not affected, but the script's tests, whose repositories have no such file, failed on Windows in every generated project's CI. Each blob is now read as the index holds it. The tests set `core.autocrlf=true` in their repository, so they fail on Linux and macOS too if the check goes back to a checkout: measured on macOS, 4.28.0's check fails two of them, this one none. (4.28.0's entry for the hook gives the measurements of the check's first form, six staging states and a `make release` commit; the form it shipped was measured on seven states of a rendered repository and in the script's tests.)
+
 ## [4.28.0] - 2026-12-13
 
 ### Added
