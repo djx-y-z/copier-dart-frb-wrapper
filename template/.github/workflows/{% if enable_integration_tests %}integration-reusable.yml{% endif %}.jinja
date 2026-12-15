@@ -629,6 +629,30 @@ jobs:
           export ANDROID_NDK_HOME="$ANDROID_SDK_ROOT/ndk/{{ android_ndk_version }}"
           make build-android ARGS="--target x86_64"
 
+      # Gradle's downloads, from the last run on main. Without them every run
+      # fetches the Android Gradle plugin, Kotlin and the rest from Maven
+      # Central, which answers a burst from GitHub's runner addresses with 429
+      # Too Many Requests: measured twice in one week in a generated project,
+      # each time failing this job before the emulator started. Only the two
+      # directories of downloads, never the whole of ~/.gradle, which the build
+      # step appends its gradle.properties to. Keyed on the Flutter version and
+      # the app's Gradle files, which together decide what is downloaded; a
+      # near miss restores the closest entry and Gradle fetches the difference.
+      # Both legs and the packaging job share the key, so the first of them to
+      # save fixes what it holds — a debug build's downloads, or a profile's or
+      # a release's as well — and the others fetch only what it lacks: an entry
+      # is never written twice.
+      - name: Restore Gradle's downloads
+        id: gradle-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper
+          key: gradle-${{"{{"}} runner.os {{"}}"}}-${{"{{"}} needs.flutter.outputs.version || 'pinned' {{"}}"}}-${{"{{"}} hashFiles('.fvmrc', format('{0}/android/**/*.gradle*', env.EXAMPLE_DIR || 'example'), format('{0}/android/gradle/wrapper/gradle-wrapper.properties', env.EXAMPLE_DIR || 'example')) {{"}}"}}
+          restore-keys: |
+            gradle-${{"{{"}} runner.os {{"}}"}}-${{"{{"}} needs.flutter.outputs.version || 'pinned' {{"}}"}}-
+
       # The emulator and the app's first Gradle build, side by side, have been
       # measured to exhaust the runner: the emulator died in the middle of the build,
       # with nothing in its log, and the tests then had no device. So the build comes
@@ -636,20 +660,53 @@ jobs:
       # memory in the runner's own gradle.properties, which outranks the app's. That
       # leaves the app's files as `flutter create` made them.
       - name: Build the app before the emulator starts
-        timeout-minutes: 20
+        timeout-minutes: 25
         run: |
+          # Actions runs this with `bash -e` and no pipefail: without the line,
+          # `make … | tee` would take tee's status, a failed build would pass,
+          # and the retry below would never see it.
+          set -o pipefail
           mkdir -p ~/.gradle
           {
             echo 'org.gradle.jvmargs=-Xmx3g -XX:MaxMetaspaceSize=1g -XX:+HeapDumpOnOutOfMemoryError'
             echo 'kotlin.daemon.jvmargs=-Xmx1g'
           } >> ~/.gradle/gradle.properties
-          make build-example ARGS="apk --debug --target-platform android-x64 $HANG_TEST"
+          # With no cache to start from, Maven Central can still refuse the
+          # burst: Flutter's own retry follows 100 ms later and meets the same
+          # 429. So a build that failed on a 429 is run again after a pause,
+          # twice at most; any other failure fails the step at once.
+          build() {
+            local try log
+            for try in 1 2 3; do
+              log="$RUNNER_TEMP/gradle-build.log"
+              if make build-example ARGS="$1" 2>&1 | tee "$log"; then return 0; fi
+              grep -q 'Received status code 429' "$log" || return 1
+              [ "$try" = 3 ] && return 1
+              echo "::warning::Maven Central refused a download with 429 Too Many Requests, try $try of 3: the network, not the package. Building again in $((try * 90)) seconds."
+              sleep $((try * 90))
+            done
+          }
+          build "apk --debug --target-platform android-x64 $HANG_TEST"
           if [ "${{"{{"}} matrix.profile {{"}}"}}" = true ]; then
-            make build-example ARGS="apk --profile --target-platform android-x64 $HANG_DRIVE"
+            build "apk --profile --target-platform android-x64 $HANG_DRIVE"
           fi
           (cd "${EXAMPLE_DIR:-example}/android" && ./gradlew --stop)
+          du -sh ~/.gradle/caches/modules-2 ~/.gradle/wrapper 2>/dev/null || true
           df -h / /tmp
           free -h
+
+      # Saved from main only: a pull request restores main's entries but cannot
+      # write them, and a save of its own would serve that pull request alone
+      # while it pushed main's out of the repository's 10 GB. Saved here, once
+      # the app is built and Gradle stopped, so a later failure keeps it.
+      - name: Save Gradle's downloads
+        if: steps.gradle-cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper
+          key: ${{"{{"}} steps.gradle-cache.outputs.cache-primary-key {{"}}"}}
 
       - name: Enable KVM
         run: |
@@ -869,6 +926,19 @@ jobs:
       # The build hook downloads the release, and tries six times over a minute;
       # a runner's DNS has failed for longer than that. Its message then starts
       # "Failed to download", and only that builds again, a minute later.
+      # The same downloads as the emulator job's, under the same key: see there.
+      - name: Restore Gradle's downloads
+        id: gradle-cache
+        if: matrix.platform == 'android'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper
+          key: gradle-${{"{{"}} runner.os {{"}}"}}-${{"{{"}} needs.flutter.outputs.version || 'pinned' {{"}}"}}-${{"{{"}} hashFiles('.fvmrc', format('{0}/android/**/*.gradle*', env.EXAMPLE_DIR || 'example'), format('{0}/android/gradle/wrapper/gradle-wrapper.properties', env.EXAMPLE_DIR || 'example')) {{"}}"}}
+          restore-keys: |
+            gradle-${{"{{"}} runner.os {{"}}"}}-${{"{{"}} needs.flutter.outputs.version || 'pinned' {{"}}"}}-
+
       - name: Build the release app, and check the library is in it
         timeout-minutes: 60
         run: |
@@ -878,9 +948,24 @@ jobs:
             if make package-example-${{"{{"}} matrix.platform {{"}}"}} 2>&1 | tee "$log"; then
               exit 0
             fi
-            grep -q 'Failed to download' "$log" || exit 1
+            if grep -q 'Failed to download' "$log"; then
+              why="The build hook could not download the library"
+            elif grep -q 'Received status code 429' "$log"; then
+              why="Maven Central refused a download with 429 Too Many Requests"
+            else
+              exit 1
+            fi
             [ "$try" = 3 ] && break
-            echo "::warning::The build hook could not download the library, try $try of 3: the network, not the package. Building again in a minute."
+            echo "::warning::$why, try $try of 3: the network, not the package. Building again in a minute."
             sleep 60
           done
           exit 1
+
+      - name: Save Gradle's downloads
+        if: matrix.platform == 'android' && steps.gradle-cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper
+          key: ${{"{{"}} steps.gradle-cache.outputs.cache-primary-key {{"}}"}}
