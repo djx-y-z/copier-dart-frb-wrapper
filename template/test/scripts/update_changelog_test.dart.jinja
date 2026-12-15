@@ -510,6 +510,183 @@ void _breakingContradictionTests() {
     });
   });
 
+  group('rangeReleaseNotesFrom', () {
+    const unfetched =
+        'The release notes could not be fetched (HTTP 403), so whether this '
+        'release has any is unknown.';
+
+    test('one release is its notes as they are', () {
+      final notes = rangeReleaseNotesFrom([
+        (pin: 'v1.2.3', notes: '- Fixed a thing'),
+      ]);
+      expect(notes.text, '- Fixed a thing');
+      expect(notes.pins, ['v1.2.3']);
+    });
+
+    // Measured on a real range: the earlier release published no notes, and
+    // a section saying so is what a model reports as a fact about it.
+    test('an earlier release with no notes gets no section', () {
+      final notes = rangeReleaseNotesFrom([
+        (pin: 'v1.2.2', notes: emptyReleaseNotesPlaceholder),
+        (pin: 'v1.2.3', notes: '- Fixed a thing'),
+      ]);
+      expect(notes.text, '- Fixed a thing');
+      expect(notes.pins, ['v1.2.3']);
+      expect(notes.text, isNot(contains(emptyReleaseNotesPlaceholder)));
+    });
+
+    test('several releases with notes: a section each, oldest first', () {
+      final notes = rangeReleaseNotesFrom([
+        (pin: 'v1.2.1', notes: '- First\n'),
+        (pin: 'v1.2.2', notes: emptyReleaseNotesPlaceholder),
+        (pin: 'v1.2.3', notes: '- Third'),
+      ]);
+      expect(
+        notes.text,
+        '### Release v1.2.1\n\n- First\n\n### Release v1.2.3\n\n- Third',
+      );
+      expect(notes.pins, ['v1.2.1', 'v1.2.3']);
+    });
+
+    test('a release whose notes could not be fetched keeps its section', () {
+      final notes = rangeReleaseNotesFrom([
+        (pin: 'v1.2.2', notes: unfetched),
+        (pin: 'v1.2.3', notes: '- Third'),
+      ]);
+      expect(notes.text, contains('### Release v1.2.2\n\n$unfetched'));
+      expect(notes.pins, ['v1.2.2', 'v1.2.3']);
+    });
+
+    test("the update's own release keeps whatever it has", () {
+      final notes = rangeReleaseNotesFrom([
+        (pin: 'v1.2.2', notes: '- Second'),
+        (pin: 'v1.2.3', notes: emptyReleaseNotesPlaceholder),
+      ]);
+      expect(
+        notes.text,
+        '### Release v1.2.2\n\n- Second\n\n'
+        '### Release v1.2.3\n\n$emptyReleaseNotesPlaceholder',
+      );
+    });
+
+    test('past the limit the oldest go first, and a line names them', () {
+      final long = 'x' * 40;
+      final notes = rangeReleaseNotesFrom([
+        (pin: 'v1.2.0', notes: long),
+        (pin: 'v1.2.1', notes: long),
+        (pin: 'v1.2.2', notes: long),
+        (pin: 'v1.2.3', notes: '- Own'),
+      ], limit: 130);
+      expect(notes.pins, ['v1.2.2', 'v1.2.3']);
+      expect(
+        notes.text,
+        startsWith(
+          '(Left out for length: the notes of the 2 earliest releases of the '
+          'range, v1.2.0 to v1.2.1.)',
+        ),
+      );
+      expect(notes.text, endsWith('### Release v1.2.3\n\n- Own'));
+    });
+
+    test('names the releases it was told were never read', () {
+      final notes = rangeReleaseNotesFrom(
+        [(pin: 'v1.2.2', notes: '- Second'), (pin: 'v1.2.3', notes: '- Own')],
+        unread: ['v1.2.1'],
+      );
+      expect(
+        notes.text,
+        startsWith(
+          '(Left out for length: the notes of v1.2.1, the earliest release of '
+          'the range.)',
+        ),
+      );
+      expect(notes.pins, ['v1.2.2', 'v1.2.3']);
+    });
+
+    test("the update's own release stays whatever the limit", () {
+      final notes = rangeReleaseNotesFrom([
+        (pin: 'v1.2.2', notes: 'x' * 500),
+        (pin: 'v1.2.3', notes: '- Own'),
+      ], limit: 10);
+      expect(notes.pins, ['v1.2.3']);
+      expect(notes.text, endsWith('- Own'));
+      expect(notes.text, contains('v1.2.2'));
+    });
+  });
+
+  group('collectRangeReleaseNotes', () {
+    const own = (pin: 'v1.2.5', notes: '- Own');
+    const pins = ['v1.2.1', 'v1.2.2', 'v1.2.3', 'v1.2.4', 'v1.2.5'];
+
+    test('a release whose notes cannot be fetched keeps a section', () async {
+      final notes = await collectRangeReleaseNotes(
+        ['v1.2.3', 'v1.2.4', 'v1.2.5'],
+        own: own,
+        fetch: (pin) async =>
+            pin == 'v1.2.4' ? throw StateError('HTTP 502') : '- $pin',
+      );
+      expect(notes.pins, ['v1.2.3', 'v1.2.4', 'v1.2.5']);
+      expect(notes.text, contains('### Release v1.2.4\n\n$unreadReleaseNotes'));
+      expect(notes.text, contains('### Release v1.2.3\n\n- v1.2.3'));
+    });
+
+    test('reads newest first, and stops asking at the limit', () async {
+      final asked = <String>[];
+      final notes = await collectRangeReleaseNotes(
+        pins,
+        own: own,
+        fetch: (pin) async {
+          asked.add(pin);
+          return 'x' * 100;
+        },
+        limit: 150,
+      );
+      // v1.2.4 and v1.2.3 bring the notes past 150; v1.2.2 and v1.2.1 are
+      // never asked for.
+      expect(asked, ['v1.2.4', 'v1.2.3']);
+      expect(notes.text, startsWith('(Left out for length: the notes of the '));
+      expect(notes.text, contains('v1.2.1 to '));
+      expect(notes.pins.last, 'v1.2.5');
+    });
+
+    test('reads at most so many releases', () async {
+      final asked = <String>[];
+      final notes = await collectRangeReleaseNotes(
+        pins,
+        own: own,
+        fetch: (pin) async {
+          asked.add(pin);
+          return '- $pin';
+        },
+        maxReleases: 2,
+      );
+      expect(asked, ['v1.2.4', 'v1.2.3']);
+      expect(notes.pins, ['v1.2.3', 'v1.2.4', 'v1.2.5']);
+      expect(
+        notes.text,
+        startsWith(
+          '(Left out for length: the notes of the 2 earliest releases of the '
+          'range, v1.2.1 to v1.2.2.)',
+        ),
+      );
+    });
+
+    test('reads the empty ones too, and gives them no section', () async {
+      final asked = <String>[];
+      final notes = await collectRangeReleaseNotes(
+        pins,
+        own: own,
+        fetch: (pin) async {
+          asked.add(pin);
+          return emptyReleaseNotesPlaceholder;
+        },
+      );
+      expect(asked, hasLength(4));
+      expect(notes.text, '- Own');
+      expect(notes.pins, ['v1.2.5']);
+    });
+  });
+
   group('withStraightQuotes', () {
     // Replayed for real: the typographic apostrophe of the model's prose next
     // to the straight one of the rule-4 phrase, in one paragraph.

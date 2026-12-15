@@ -181,6 +181,27 @@ sealed class UpstreamSource {
   /// The upstream commit [pin] denotes.
   Future<UpstreamRevision> revisionOf(String pin, UpstreamHttp http);
 
+  /// Every release an update from [fromPin] to [toPin] spans, oldest first:
+  /// the stable releases after [fromPin], up to and including [toPin], as the
+  /// source lists them — see [pinsInRange] for what counts. Throws when the
+  /// releases cannot be listed; the caller then has [toPin]'s alone.
+  Future<List<String>> releasesBetween(
+    String fromPin,
+    String toPin,
+    UpstreamHttp http,
+  );
+
+  /// Whether [pin] would pass [validatePin]: the listings are upstream data,
+  /// and a pin goes into a URL.
+  bool isWellFormedPin(String pin) {
+    try {
+      validatePin(pin, origin: 'listed release');
+      return true;
+    } on FormatException {
+      return false;
+    }
+  }
+
   /// Where to look for a release's notes, in order.
   List<ReleaseNotesKind> get releaseNotesKinds;
 
@@ -200,6 +221,42 @@ sealed class UpstreamSource {
 
 /// The upstream crates are a git dependency on [repo], pinned by tag; new
 /// releases are found through the repository's GitHub Releases.
+/// How many pages of releases [UpstreamSource.releasesBetween] reads at most:
+/// a hundred releases each, newest first, so a range that old is cut rather
+/// than followed for ever.
+const maxReleasePages = 10;
+
+/// The pins of [listed] that an update from [fromPin] to [toPin] spans,
+/// oldest first. Pure; exposed for testing.
+///
+/// A pin counts when [isWellFormed] accepts it, its version ([semverOf]) is
+/// after [fromPin]'s and before [toPin]'s, and it is not a pre-release: an
+/// update moves from one release to another, and a pre-release between them
+/// is a draft of what a release says again. Two pins of one version count
+/// once. [toPin] closes the list whether or not [listed] names it, so an update
+/// always has its own release.
+List<String> pinsInRange(
+  Iterable<String> listed, {
+  required String fromPin,
+  required String toPin,
+  required String Function(String pin) semverOf,
+  required bool Function(String pin) isWellFormed,
+}) {
+  final from = semverOf(fromPin);
+  final to = semverOf(toPin);
+  final byVersion = <String, String>{};
+  for (final pin in listed) {
+    if (!isWellFormed(pin)) continue;
+    final version = semverOf(pin);
+    if (version.contains('-')) continue;
+    if (compareVersions(version, from) <= 0) continue;
+    if (compareVersions(version, to) >= 0) continue;
+    byVersion.putIfAbsent(version, () => pin);
+  }
+  final versions = byVersion.keys.toList()..sort(compareVersions);
+  return [for (final version in versions) byVersion[version]!, toPin];
+}
+
 final class GitTagSource extends UpstreamSource {
   /// The source of [crates] at tags of [repo] that start with [tagPrefix].
   const GitTagSource({
@@ -332,6 +389,52 @@ final class GitTagSource extends UpstreamSource {
   @override
   Future<UpstreamRevision> revisionOf(String pin, UpstreamHttp http) async =>
       (ref: validatePin(pin, origin: 'tag'), dirty: false);
+
+  /// The tags of [repo]'s GitHub releases, which is where [fetchLatest] finds
+  /// a new one: drafts and pre-releases left out. GitHub lists them newest
+  /// first by date, so the pages stop at the first that reaches [fromPin] or
+  /// an older release, or at the last.
+  @override
+  Future<List<String>> releasesBetween(
+    String fromPin,
+    String toPin,
+    UpstreamHttp http,
+  ) async {
+    final from = semverOf(fromPin);
+    final listed = <String>[];
+    for (var page = 1; page <= maxReleasePages; page++) {
+      final releases = jsonDecode(
+        await http.getJson(
+          Uri.parse(
+            'https://api.github.com/repos/$repo/releases?per_page=100&page=$page',
+          ),
+        ),
+      );
+      if (releases is! List) {
+        throw FormatException(
+          'GitHub returned no list of the releases of $repo',
+        );
+      }
+      var reached = false;
+      for (final release in releases.whereType<Map<String, dynamic>>()) {
+        final tag = release['tag_name'];
+        if (tag is! String || release['draft'] == true) continue;
+        if (release['prerelease'] == true) continue;
+        listed.add(tag);
+        if (isWellFormedPin(tag) && compareVersions(semverOf(tag), from) <= 0) {
+          reached = true;
+        }
+      }
+      if (releases.length < 100 || reached) break;
+    }
+    return pinsInRange(
+      listed,
+      fromPin: fromPin,
+      toPin: toPin,
+      semverOf: semverOf,
+      isWellFormed: isWellFormedPin,
+    );
+  }
 
   @override
   List<ReleaseNotesKind> get releaseNotesKinds => const [
@@ -631,6 +734,58 @@ final class CratesIoSource extends UpstreamSource {
       );
     }
     return (ref: info.sha1, dirty: info.dirty);
+  }
+
+  /// The published versions of [primary], yanked ones left out. crates.io
+  /// lists them newest first by version, a hundred to a page, and names the
+  /// next page in `meta.next_page`; the pages stop at the first that reaches
+  /// [fromPin] or an older version, or at the last.
+  @override
+  Future<List<String>> releasesBetween(
+    String fromPin,
+    String toPin,
+    UpstreamHttp http,
+  ) async {
+    final listed = <String>[];
+    var query = '?per_page=100';
+    for (var page = 1; page <= maxReleasePages; page++) {
+      final json = _object(
+        await http.getJson(Uri.parse('$_api/$primary/versions$query')),
+        what: 'the versions of $primary',
+      );
+      final versions = json['versions'];
+      if (versions is! List) {
+        throw FormatException(
+          'crates.io returned no versions of $primary: '
+          '${json['errors'] ?? 'unrecognised response'}',
+        );
+      }
+      var reached = false;
+      for (final version in versions.whereType<Map<String, dynamic>>()) {
+        final number = version['num'];
+        if (number is! String || version['yanked'] == true) continue;
+        listed.add(number);
+        if (isWellFormedPin(number) && compareVersions(number, fromPin) <= 0) {
+          reached = true;
+        }
+      }
+      final meta = json['meta'];
+      final next = meta is Map<String, dynamic> ? meta['next_page'] : null;
+      // Upstream data again, bound for a URL: a query string and nothing else.
+      if (reached ||
+          next is! String ||
+          !RegExp(r'^\?[A-Za-z0-9_=&%.-]+$').hasMatch(next)) {
+        break;
+      }
+      query = next;
+    }
+    return pinsInRange(
+      listed,
+      fromPin: fromPin,
+      toPin: toPin,
+      semverOf: semverOf,
+      isWellFormed: isWellFormedPin,
+    );
   }
 
   /// crates.io carries no release notes, so they are looked for in the

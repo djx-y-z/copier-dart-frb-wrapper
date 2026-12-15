@@ -99,6 +99,7 @@ class UpdateEvidence {
     required this.upstreamFiles,
     required this.upstreamPatches,
     required this.compareJson,
+    this.releaseNotesPins = const [],
     this.otherGitDeps = const [],
     this.unrangedGitDeps = const [],
   });
@@ -128,8 +129,13 @@ class UpdateEvidence {
   /// See [from].
   final UpstreamRevision? to;
 
-  /// The release's own notes, wherever the source keeps them.
+  /// The notes of the releases the update spans, wherever the source keeps
+  /// them — see [rangeReleaseNotesFrom].
   final String releaseNotes;
+
+  /// The releases [releaseNotes] has a section for, oldest first; empty or one
+  /// long when they are the update's own release's notes alone.
+  final List<String> releaseNotesPins;
 
   /// The commit list, the changed files and the patches to the crates this
   /// package builds, rendered for a reader; empty when the range is unknown.
@@ -286,14 +292,21 @@ Future<UpdateEvidence> gatherUpdateEvidence({
       ? null
       : await _revisionOf(fromVersion);
 
-  // Step 3: Fetch the release's own notes, wherever the source keeps them.
+  // Step 3: Fetch the notes of every release the update spans, wherever the
+  // source keeps them: an update that waited while upstream released twice
+  // spans both, and the earlier one's notes are not in the later one's.
   logStep('Fetching release notes for $version...');
-  final releaseNotes = await _fetchReleaseNotes(
+  final notes = await _fetchRangeReleaseNotes(
     version,
-    ref: to?.ref,
+    fromVersion: fromVersion,
+    to: to,
     crates: crates,
   );
-  logInfo('Got ${releaseNotes.length} characters of release notes');
+  final releaseNotes = notes.text;
+  logInfo(
+    'Got ${releaseNotes.length} characters of release notes'
+    '${notes.pins.length > 1 ? ' (${notes.pins.join(', ')})' : ''}',
+  );
 
   // Step 4: Fetch the actual commit list between the two releases — release
   // notes alone are often terse, which produced incomplete changelog entries.
@@ -355,6 +368,7 @@ Future<UpdateEvidence> gatherUpdateEvidence({
     from: from,
     to: to,
     releaseNotes: releaseNotes,
+    releaseNotesPins: notes.pins,
     upstreamCommits: upstreamCommits,
     upstreamFiles: upstreamFiles,
     upstreamPatches: upstreamPatches,
@@ -429,6 +443,8 @@ Future<ChangelogUpdate> updateChangelog({
     fromRef: from?.ref,
     toRef: to?.ref,
     releaseNotes: evidence.releaseNotes,
+    releaseNotesPins: evidence.releaseNotesPins,
+    fromVersion: evidence.fromVersion,
     upstreamCommits: evidence.upstreamCommits,
     upstreamFiles: evidence.upstreamFiles,
     upstreamPatches: evidence.upstreamPatches,
@@ -569,6 +585,175 @@ Future<String> _fetchReleaseNotes(
   }
   if (unfetched != null) return unfetchedReleaseNotes(unfetched);
   return fromRelease ?? emptyReleaseNotesPlaceholder;
+}
+
+/// How long the release notes of a range may grow, in characters, before the
+/// oldest releases are left out: well above what one release's notes come to,
+/// far below the prompt's other sections together.
+const releaseNotesLimit = 16000;
+
+/// How many releases before the update's own [collectRangeReleaseNotes] reads
+/// at most: each costs a request or two, and a crates.io source downloads a
+/// crate to name a release's commit.
+const maxRangeReleases = 30;
+
+/// What a release's section says when [collectRangeReleaseNotes] could not
+/// read its notes at all. Not [emptyReleaseNotesPlaceholder]: that one is a
+/// fact about the release, and this one about the request.
+const unreadReleaseNotes =
+    'The release notes could not be fetched, so whether this release has any '
+    'is unknown.';
+
+/// The notes of every release an update from [fromVersion] to [version] spans,
+/// as [collectRangeReleaseNotes] gathers them, with the releases given a
+/// section.
+///
+/// The releases come from [UpstreamSource.releasesBetween]; each one's notes
+/// are read at its own commit, through [_fetchReleaseNotes] and the checks it
+/// already makes. When the releases cannot be listed, [version]'s own notes
+/// are what there is, as before ranges were read, and the log says why.
+Future<({String text, List<String> pins})> _fetchRangeReleaseNotes(
+  String version, {
+  required String? fromVersion,
+  required UpstreamRevision? to,
+  required List<UpstreamCrate> crates,
+}) async {
+  final own = (
+    pin: version,
+    notes: await _fetchReleaseNotes(version, ref: to?.ref, crates: crates),
+  );
+  if (fromVersion == null || fromVersion == version) {
+    return rangeReleaseNotesFrom([own]);
+  }
+  final List<String> pins;
+  try {
+    pins = await upstreamSource.releasesBetween(
+      fromVersion,
+      version,
+      upstreamHttp,
+    );
+  } on Object catch (e) {
+    logWarning(
+      'Could not list the releases after $fromVersion, so only the notes of '
+      '$version are read: $e',
+    );
+    return rangeReleaseNotesFrom([own]);
+  }
+  return collectRangeReleaseNotes(
+    pins,
+    own: own,
+    fetch: (pin) async {
+      final revision = await _revisionOf(pin);
+      // A source that reads its notes only at a commit has none to read
+      // without one: a failed fetch, not an empty release.
+      if (revision == null &&
+          !upstreamSource.releaseNotesKinds.contains(
+            ReleaseNotesKind.githubRelease,
+          )) {
+        throw StateError('no upstream commit could be named for $pin');
+      }
+      return _fetchReleaseNotes(pin, ref: revision?.ref, crates: crates);
+    },
+  );
+}
+
+/// The notes of the releases [pins] names, oldest first with [own]'s last,
+/// read through [fetch] and laid out by [rangeReleaseNotesFrom]. Exposed for
+/// testing.
+///
+/// The releases are read newest first, and reading stops once the notes come
+/// to [limit] characters or [maxReleases] releases have been read: the older
+/// ones are never asked for, and a line names them. A release whose [fetch]
+/// throws keeps a section that says its notes could not be fetched — a failed
+/// fetch is not an empty release — and the others are read as before.
+Future<({String text, List<String> pins})> collectRangeReleaseNotes(
+  List<String> pins, {
+  required ({String pin, String notes}) own,
+  required Future<String> Function(String pin) fetch,
+  int limit = releaseNotesLimit,
+  int maxReleases = maxRangeReleases,
+}) async {
+  final earlier = [
+    for (final pin in pins)
+      if (pin != own.pin) pin,
+  ];
+  final read = <({String pin, String notes})>[];
+  final unread = <String>[];
+  var length = own.notes.length;
+  for (final pin in earlier.reversed) {
+    if (read.length >= maxReleases || length >= limit) {
+      unread.insert(0, pin);
+      continue;
+    }
+    String notes;
+    try {
+      notes = await fetch(pin);
+    } on Object catch (e) {
+      logWarning('Could not read the release notes of $pin: $e');
+      notes = unreadReleaseNotes;
+    }
+    read.insert(0, (pin: pin, notes: notes));
+    if (notes != emptyReleaseNotesPlaceholder) length += notes.length;
+  }
+  return rangeReleaseNotesFrom([...read, own], limit: limit, unread: unread);
+}
+
+/// The notes of [releases], oldest first and the update's own release last,
+/// laid out for the prompt and the evidence, with the releases given a section.
+/// Pure; exposed for testing.
+///
+/// - One release: its notes as they are, as before ranges were read.
+/// - Several: a `### Release <pin>` section each, oldest first. An earlier
+///   release whose notes are [emptyReleaseNotesPlaceholder] gets no section:
+///   that placeholder under a release's name is what a model reports as a fact
+///   about the release. One whose notes could not be fetched keeps its section,
+///   which says so — a failed fetch is not an empty release. The update's own
+///   release keeps whatever it has, as before.
+/// - Past [limit] characters, the oldest sections go first; they and the
+///   [unread] releases, older still, are named in a line. The update's own
+///   release always stays.
+({String text, List<String> pins}) rangeReleaseNotesFrom(
+  List<({String pin, String notes})> releases, {
+  int limit = releaseNotesLimit,
+  List<String> unread = const [],
+}) {
+  final own = releases.last;
+  final sections = [
+    for (final release in releases.take(releases.length - 1))
+      if (release.notes.trim().isNotEmpty &&
+          release.notes != emptyReleaseNotesPlaceholder)
+        release,
+    own,
+  ];
+  String section(({String pin, String notes}) release) =>
+      '### Release ${release.pin}\n\n${release.notes.trim()}';
+  final left = [...unread];
+  var length = sections.fold(0, (sum, r) => sum + section(r).length + 2);
+  while (sections.length > 1 && length > limit) {
+    final dropped = sections.removeAt(0);
+    left.add(dropped.pin);
+    length -= section(dropped).length + 2;
+  }
+  final note = left.isEmpty
+      ? null
+      : left.length == 1
+      ? '(Left out for length: the notes of ${left.single}, the earliest '
+            'release of the range.)'
+      : '(Left out for length: the notes of the ${left.length} earliest '
+            'releases of the range, ${left.first} to ${left.last}.)';
+  if (sections.length == 1) {
+    return (
+      text: note == null ? own.notes : '$note\n\n${own.notes}',
+      pins: [own.pin],
+    );
+  }
+  return (
+    text: [
+      if (note != null) note,
+      for (final release in sections) section(release),
+    ].join('\n\n'),
+    pins: [for (final release in sections) release.pin],
+  );
 }
 
 /// The upstream commit [pin] denotes, or null — said in the log — when it
@@ -2265,6 +2450,8 @@ _generateChangelogEntry({
   required String? fromRef,
   required String? toRef,
   required String releaseNotes,
+  required List<String> releaseNotesPins,
+  required String? fromVersion,
   required String upstreamCommits,
   required String upstreamFiles,
   required String upstreamPatches,
@@ -2361,7 +2548,9 @@ the bump, from the dependency's name, or from what the section above says such
 a change can reach.
 $cratesSection
 
-## {{ native_library_name }} release notes for $version:
+${releaseNotesPins.length > 1 ? '''## {{ native_library_name }} release notes, of the releases after $fromVersion up to $version:
+A section each, oldest first. A release whose notes were empty has no section;
+one whose notes could not be fetched has a section that says so.''' : '''## {{ native_library_name }} release notes for $version:'''}
 $releaseNotes
 ${upstreamCommits.isEmpty ? '' : '''
 

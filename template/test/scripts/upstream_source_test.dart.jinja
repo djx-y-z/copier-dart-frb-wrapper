@@ -401,6 +401,191 @@ void main() {
     });
   });
 
+  group('pinsInRange', () {
+    List<String> range(Iterable<String> listed, String from, String to) =>
+        pinsInRange(
+          listed,
+          fromPin: from,
+          toPin: to,
+          semverOf: _git.semverOf,
+          isWellFormed: _git.isWellFormedPin,
+        );
+
+    test('the releases after the first, up to the last, oldest first', () {
+      expect(
+        range(
+          [
+            'upstream-v1.3.0',
+            'upstream-v1.2.3',
+            'upstream-v1.2.10',
+            'upstream-v1.2.1',
+            'upstream-v1.2.0',
+          ],
+          'upstream-v1.2.1',
+          'upstream-v1.3.0',
+        ),
+        ['upstream-v1.2.3', 'upstream-v1.2.10', 'upstream-v1.3.0'],
+      );
+    });
+
+    test('leaves out pre-releases, other shapes and anything outside', () {
+      expect(
+        range(
+          [
+            'upstream-v1.2.2-rc.1',
+            'v1.2.2',
+            'upstream-v1.2.2; rm -rf /',
+            'upstream-v1.4.0',
+            'upstream-v1.1.0',
+            'upstream-v1.2.2',
+          ],
+          'upstream-v1.2.1',
+          'upstream-v1.3.0',
+        ),
+        ['upstream-v1.2.2', 'upstream-v1.3.0'],
+      );
+    });
+
+    test('ends with the last pin even when the listing has not got it', () {
+      expect(range(const [], 'upstream-v1.2.1', 'upstream-v1.2.2'), [
+        'upstream-v1.2.2',
+      ]);
+      expect(
+        range(
+          ['upstream-v1.2.2', 'upstream-v1.2.2'],
+          'upstream-v1.2.1',
+          'upstream-v1.2.3',
+        ),
+        ['upstream-v1.2.2', 'upstream-v1.2.3'],
+      );
+    });
+  });
+
+  group('GitTagSource.releasesBetween', () {
+    String page(int n) =>
+        'https://api.github.com/repos/owner/upstream/releases?per_page=100&page=$n';
+    Map<String, Object> release(
+      String tag, {
+      bool draft = false,
+      bool prerelease = false,
+    }) => {'tag_name': tag, 'draft': draft, 'prerelease': prerelease};
+
+    test(
+      'reads the GitHub releases, drafts and pre-releases left out',
+      () async {
+        final http = _FakeHttp(
+          json: {
+            page(1): [
+              release('upstream-v1.3.0'),
+              release('upstream-v1.2.5', prerelease: true),
+              release('upstream-v1.2.4', draft: true),
+              release('upstream-v1.2.3'),
+              release('other-v1.2.3'),
+              release('upstream-v1.2.2'),
+              release('upstream-v1.2.1'),
+            ],
+          },
+        );
+        expect(
+          await _git.releasesBetween(
+            'upstream-v1.2.1',
+            'upstream-v1.3.0',
+            http,
+          ),
+          ['upstream-v1.2.2', 'upstream-v1.2.3', 'upstream-v1.3.0'],
+        );
+        expect(http.requested, [page(1)]);
+      },
+    );
+
+    test(
+      'turns the page only while it still holds releases in range',
+      () async {
+        final full = [
+          for (var i = 100; i > 0; i--) release('upstream-v2.0.$i'),
+        ];
+        final http = _FakeHttp(
+          json: {
+            page(1): full,
+            page(2): [release('upstream-v1.9.9'), release('upstream-v1.9.8')],
+          },
+        );
+        final pins = await _git.releasesBetween(
+          'upstream-v1.9.8',
+          'upstream-v2.0.100',
+          http,
+        );
+        expect(pins.first, 'upstream-v1.9.9');
+        expect(pins, hasLength(101));
+        expect(http.requested, [page(1), page(2)]);
+
+        final behind = _FakeHttp(json: {page(1): full});
+        await _git.releasesBetween(
+          'upstream-v2.0.99',
+          'upstream-v2.0.100',
+          behind,
+        );
+        expect(behind.requested, [page(1)]);
+      },
+    );
+
+    test('refuses a payload that is not a list of releases', () async {
+      final http = _FakeHttp(
+        json: {
+          page(1): {'message': 'API rate limit exceeded'},
+        },
+      );
+      await expectLater(
+        _git.releasesBetween('upstream-v1.2.1', 'upstream-v1.3.0', http),
+        throwsFormatException,
+      );
+    });
+  });
+
+  group('CratesIoSource.releasesBetween', () {
+    const versions = '$_api/upstream-core/versions';
+    Map<String, Object> version(String number, {bool yanked = false}) => {
+      'num': number,
+      'yanked': yanked,
+    };
+
+    test('follows next_page, and leaves yanked versions out', () async {
+      final http = _FakeHttp(
+        json: {
+          '$versions?per_page=100': {
+            'versions': [version('1.3.0'), version('1.2.4', yanked: true)],
+            'meta': {'next_page': '?per_page=100&seek=abc'},
+          },
+          '$versions?per_page=100&seek=abc': {
+            'versions': [version('1.2.3'), version('1.2.2'), version('1.2.1')],
+            'meta': {'next_page': '?per_page=100&seek=def'},
+          },
+        },
+      );
+      expect(await _registry.releasesBetween('1.2.2', '1.3.0', http), [
+        '1.2.3',
+        '1.3.0',
+      ]);
+      // The second page reached 1.2.2, so the third is never asked for.
+      expect(http.requested, hasLength(2));
+    });
+
+    test('takes a next_page only when it is a query string', () async {
+      final http = _FakeHttp(
+        json: {
+          '$versions?per_page=100': {
+            'versions': [version('1.3.0')],
+            'meta': {'next_page': '/../../crates/other/versions'},
+          },
+        },
+      );
+      expect(await _registry.releasesBetween('1.2.2', '1.3.0', http), [
+        '1.3.0',
+      ]);
+      expect(http.requested, hasLength(1));
+    });
+  });
+
   group('GitTagSource.cratesIn', () {
     const checkout = '/home/runner/.cargo/git/checkouts';
     const upstream = GitTagSource(

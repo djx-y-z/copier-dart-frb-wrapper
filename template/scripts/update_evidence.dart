@@ -106,10 +106,18 @@ Future<void> main(List<String> args) async {
 
   try {
     out.createSync(recursive: true);
+    final range = evidence.releaseNotesPins.length > 1;
     write(
       'release-notes.md',
-      '# Release notes of $version\n\n${evidence.releaseNotes}',
-      'the release\'s own notes',
+      range
+          ? '# Release notes of the releases after ${evidence.fromVersion} up '
+                'to $version\n\nA section each, oldest first. A release whose '
+                'notes were empty has no section; one whose notes could not be '
+                'fetched has a section that says so.\n\n${evidence.releaseNotes}'
+          : '# Release notes of $version\n\n${evidence.releaseNotes}',
+      range
+          ? 'the notes of every release the update spans'
+          : 'the release\'s own notes',
     );
 
     final compare = evidence.compareJson;
