@@ -2087,6 +2087,22 @@ jobs:
             exit 1
           fi
 
+          # Inside the allowlist by path, and refused anyway: files that decide
+          # whether a check passes rather than what it checks. `rust/deny.toml`
+          # is cargo-deny's policy — the advisories it ignores, whether a
+          # yanked version passes, the licences and sources it allows — and
+          # `rust/.cargo/config.toml` holds the flags of the wasm32 build. A
+          # change to either moves what a check accepts rather than what is
+          # built, and widening a policy is the cheapest way to turn its red
+          # green: the reason `.github/**` is out.
+          POLICY=$(git diff --cached --name-only \
+                   | grep -Ex 'rust/deny\.toml|rust/\.cargo/config\.toml' || true)
+          if [ -n "$POLICY" ]; then
+            printf '%s\n' "$POLICY"
+            echo "::error::The repair changes the dependency policy or the cargo configuration. Those decide what a check accepts rather than what is built, and a change to either has to be a human's."
+            exit 1
+          fi
+
       # This repository is public, so its Actions logs, pull-request bodies and
       # issues are public. The verdict is free text an agent wrote after reading
       # a build log that third parties contribute to, and it is copied verbatim
