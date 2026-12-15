@@ -418,6 +418,7 @@ jobs:
             test/scripts/update_changelog_test.dart
             test/scripts/update_template_test.dart
             test/scripts/repo_protections_test.dart
+            test/scripts/workflow_tokens_test.dart
             test/scripts/msrv_test.dart
             test/scripts/cargo_update_test.dart
             test/scripts/ai_client_test.dart
