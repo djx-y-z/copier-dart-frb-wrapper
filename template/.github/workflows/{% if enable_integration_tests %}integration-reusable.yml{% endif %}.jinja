@@ -629,29 +629,28 @@ jobs:
           export ANDROID_NDK_HOME="$ANDROID_SDK_ROOT/ndk/{{ android_ndk_version }}"
           make build-android ARGS="--target x86_64"
 
-      # Gradle's downloads, from the last run on main. Without them every run
-      # fetches the Android Gradle plugin, Kotlin and the rest from Maven
-      # Central, which answers a burst from GitHub's runner addresses with 429
-      # Too Many Requests: measured twice in one week in a generated project,
-      # each time failing this job before the emulator started. Only the two
-      # directories of downloads, never the whole of ~/.gradle, which the build
-      # step appends its gradle.properties to. Keyed on the Flutter version and
-      # the app's Gradle files, which together decide what is downloaded; a
-      # near miss restores the closest entry and Gradle fetches the difference.
-      # Both legs and the packaging job share the key, so the first of them to
-      # save fixes what it holds — a debug build's downloads, or a profile's or
-      # a release's as well — and the others fetch only what it lacks: an entry
-      # is never written twice.
+      # Gradle's downloads, from main. Without them every run fetches the
+      # Android Gradle plugin, Kotlin and the rest from Maven Central, which
+      # answers a burst from GitHub's runner addresses with 429 Too Many
+      # Requests: measured twice in one week in a generated project, each time
+      # failing this job before the emulator started. Only the artifacts Gradle
+      # downloads, `caches/modules-2`: never the rest of ~/.gradle, which the
+      # build step appends its gradle.properties to, and not the Gradle
+      # distribution in `wrapper` either, which doubled the entry (720 MB more,
+      # in a cache with room for about 10 GB) and comes from a host that has not
+      # refused a download. Keyed on the Flutter version, the pinned one by
+      # `.fvmrc`'s hash, and the app's Gradle files, which together decide what
+      # is downloaded. A near miss restores the newest entry of the same Flutter
+      # and Gradle fetches the difference; never an earlier Flutter's, whose
+      # downloads would otherwise ride into every later entry.
       - name: Restore Gradle's downloads
         id: gradle-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: |
-            ~/.gradle/caches/modules-2
-            ~/.gradle/wrapper
-          key: gradle-${{"{{"}} runner.os {{"}}"}}-${{"{{"}} needs.flutter.outputs.version || 'pinned' {{"}}"}}-${{"{{"}} hashFiles('.fvmrc', format('{0}/android/**/*.gradle*', env.EXAMPLE_DIR || 'example'), format('{0}/android/gradle/wrapper/gradle-wrapper.properties', env.EXAMPLE_DIR || 'example')) {{"}}"}}
+          path: ~/.gradle/caches/modules-2
+          key: gradle-${{"{{"}} runner.os {{"}}"}}-${{"{{"}} needs.flutter.outputs.version || hashFiles('.fvmrc') {{"}}"}}-${{"{{"}} hashFiles(format('{0}/android/**/*.gradle*', env.EXAMPLE_DIR || 'example'), format('{0}/android/gradle/wrapper/gradle-wrapper.properties', env.EXAMPLE_DIR || 'example')) {{"}}"}}
           restore-keys: |
-            gradle-${{"{{"}} runner.os {{"}}"}}-${{"{{"}} needs.flutter.outputs.version || 'pinned' {{"}}"}}-
+            gradle-${{"{{"}} runner.os {{"}}"}}-${{"{{"}} needs.flutter.outputs.version || hashFiles('.fvmrc') {{"}}"}}-
 
       # The emulator and the app's first Gradle build, side by side, have been
       # measured to exhaust the runner: the emulator died in the middle of the build,
@@ -691,21 +690,24 @@ jobs:
             build "apk --profile --target-platform android-x64 $HANG_DRIVE"
           fi
           (cd "${EXAMPLE_DIR:-example}/android" && ./gradlew --stop)
-          du -sh ~/.gradle/caches/modules-2 ~/.gradle/wrapper 2>/dev/null || true
+          du -sh ~/.gradle/caches/modules-2 2>/dev/null || true
           df -h / /tmp
           free -h
 
-      # Saved from main only: a pull request restores main's entries but cannot
-      # write them, and a save of its own would serve that pull request alone
-      # while it pushed main's out of the repository's 10 GB. Saved here, once
-      # the app is built and Gradle stopped, so a later failure keeps it.
+      # Saved by one job, on a push to main. A pull request restores main's
+      # entry but cannot write one: a save of its own would serve that pull
+      # request alone while it pushed main's out of the repository's cache. The
+      # weekly run on the newest Flutter and the run on a release's binaries run
+      # as main as well, and the first would add an entry for every Flutter
+      # release. The leg that builds in profile mode too holds what both builds
+      # download, so it alone saves, and no two jobs race for the key; the
+      # packaging job only restores, as it never runs on a push. Saved here,
+      # once the app is built and Gradle stopped, so a later failure keeps it.
       - name: Save Gradle's downloads
-        if: steps.gradle-cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'
+        if: matrix.profile && github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.gradle-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: |
-            ~/.gradle/caches/modules-2
-            ~/.gradle/wrapper
+          path: ~/.gradle/caches/modules-2
           key: ${{"{{"}} steps.gradle-cache.outputs.cache-primary-key {{"}}"}}
 
       - name: Enable KVM
@@ -927,17 +929,17 @@ jobs:
       # a runner's DNS has failed for longer than that. Its message then starts
       # "Failed to download", and only that builds again, a minute later.
       # The same downloads as the emulator job's, under the same key: see there.
+      # Restored and never saved: a release build fetches a little more (R8),
+      # and this job does not run on the pushes that write the entry.
       - name: Restore Gradle's downloads
         id: gradle-cache
         if: matrix.platform == 'android'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: |
-            ~/.gradle/caches/modules-2
-            ~/.gradle/wrapper
-          key: gradle-${{"{{"}} runner.os {{"}}"}}-${{"{{"}} needs.flutter.outputs.version || 'pinned' {{"}}"}}-${{"{{"}} hashFiles('.fvmrc', format('{0}/android/**/*.gradle*', env.EXAMPLE_DIR || 'example'), format('{0}/android/gradle/wrapper/gradle-wrapper.properties', env.EXAMPLE_DIR || 'example')) {{"}}"}}
+          path: ~/.gradle/caches/modules-2
+          key: gradle-${{"{{"}} runner.os {{"}}"}}-${{"{{"}} needs.flutter.outputs.version || hashFiles('.fvmrc') {{"}}"}}-${{"{{"}} hashFiles(format('{0}/android/**/*.gradle*', env.EXAMPLE_DIR || 'example'), format('{0}/android/gradle/wrapper/gradle-wrapper.properties', env.EXAMPLE_DIR || 'example')) {{"}}"}}
           restore-keys: |
-            gradle-${{"{{"}} runner.os {{"}}"}}-${{"{{"}} needs.flutter.outputs.version || 'pinned' {{"}}"}}-
+            gradle-${{"{{"}} runner.os {{"}}"}}-${{"{{"}} needs.flutter.outputs.version || hashFiles('.fvmrc') {{"}}"}}-
 
       - name: Build the release app, and check the library is in it
         timeout-minutes: 60
@@ -960,12 +962,3 @@ jobs:
             sleep 60
           done
           exit 1
-
-      - name: Save Gradle's downloads
-        if: matrix.platform == 'android' && steps.gradle-cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.gradle/caches/modules-2
-            ~/.gradle/wrapper
-          key: ${{"{{"}} steps.gradle-cache.outputs.cache-primary-key {{"}}"}}
