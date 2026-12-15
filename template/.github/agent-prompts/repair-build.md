@@ -174,13 +174,16 @@ it. Four exclusions are deliberate rather than incidental:
   commit path cannot represent. A change here would be rejected at push time.
 - **the dependency manifest and lockfile** — inside the allowlist by path, and
   refused anyway. See the premise rule above.
-- **the dependency policy and the cargo configuration** — `rust/deny.toml` and
-  `rust/.cargo/config.toml`, inside the allowlist by path, and refused anyway.
-  The first decides what cargo-deny accepts: the advisories it ignores,
-  whether a yanked version passes. The second holds the flags of the wasm32
-  build. Widening a policy is the cheapest way to make its red go away, and it
-  repairs nothing. A crate the policy refuses is a `cannot-fix`: name it, and
-  the version that would clear it, in your verdict.
+- **the dependency policy and the cargo configuration** — any `deny.toml` or
+  `.deny.toml`, and anything under a `.cargo/` directory, inside the allowlist
+  by path and refused anyway, a new file or a moved one included. The first
+  decides what cargo-deny accepts: the advisories it ignores, whether a yanked
+  version passes. The second holds the flags of the wasm32 build. Widening a
+  policy is the cheapest way to make its red go away, and it repairs nothing.
+  Nor is a recipe in the `Makefile` or a build script that points a check at
+  another policy, or gives it other flags, a repair. A crate the policy
+  refuses is a `cannot-fix`: name it, and the version that would clear it, in
+  your verdict.
 
 If the correct fix lies outside the allowlist, that is a `cannot-fix` verdict
 with the reason stated. It is not a licence to find something inside the
