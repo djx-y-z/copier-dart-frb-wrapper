@@ -1,3 +1,11 @@
+## [Unreleased]
+
+### Changed
+
+- **A release's build and its upload do not touch the Actions cache** (`template/.github/workflows/build-{{ package_name }}.yml.jinja`, `template/.github/workflows/publish.yml.jinja`, `template/.github/actions/setup-fvm/action.yml.jinja`, `template/.github/actionlint.yaml`) — any job on `main` can write an entry that a tag's run restores, and `setup-dart` 1.9.0 began to restore the Dart SDK from there, in the job that holds the pub.dev token too. That is switched off, and both jobs carry GitHub's `cache-mode: none`, which holds for every action in them. actionlint 1.7.12 does not know the key yet, so its configuration lets exactly this one through.
+
+- **The pinned actions move to their current versions** (`template/.github/`, `.github/workflows/`) — `actions/create-github-app-token` 3.5.0, `peter-evans/create-pull-request` 8.1.4, `dart-lang/setup-dart` 1.9.0, `anthropics/claude-code-action` 1.0.298 and `dtolnay/rust-toolchain` of December. Dependabot does not read the workflows under `template/`, so they move here. The template's own workflows now pin `actions/checkout` by commit like the rest.
+
 ## [4.29.0] - 2026-12-15
 
 ### Fixed
