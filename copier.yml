@@ -361,6 +361,23 @@ macos_min_version:
   default: "10.15"
 
 # -----------------------------------------------------------------------------
+# Linux config
+# -----------------------------------------------------------------------------
+linux_min_glibc:
+  type: str
+  help: >-
+    Newest glibc the released Linux libraries may need (e.g. 2.38). The native
+    build refuses a library that needs a newer one, and the README names it.
+    It follows the image the release is built on and the C code the crate
+    brings, so take it from a build: `make verify-release-artifacts` prints
+    what each library needs. Empty: printed only.
+  default: ""
+  validator: >-
+    {% if linux_min_glibc and not (linux_min_glibc | regex_search('^2\\.[0-9]+$')) %}
+    Must be a glibc version such as 2.38, or empty. Got: "{{ linux_min_glibc }}"
+    {% endif %}
+
+# -----------------------------------------------------------------------------
 # Android config
 # -----------------------------------------------------------------------------
 android_min_sdk:

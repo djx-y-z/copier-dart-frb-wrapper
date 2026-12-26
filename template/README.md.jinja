@@ -62,6 +62,10 @@ void main() {
 |-------------|---------|-------|--------|------------|---------|{% if enable_web %}-----|{% endif %}
 | **Support** | SDK {{ android_min_sdk }}+ | {{ ios_min_version }}+ | {{ macos_min_version }}+ | arm64, x64 | x64     |{% if enable_web %} WASM |{% endif %}
 | **Arch**    | arm64, armv7, x64 | arm64, x64 (sim) | arm64, x64 | arm64, x64 | x64 |{% if enable_web %} wasm32 |{% endif %}
+{%- if linux_min_glibc %}
+
+Linux needs glibc {{ linux_min_glibc }} or later (`ldd --version` prints yours).
+{%- endif %}
 {% if enable_web %}
 ## Known Limitations
 

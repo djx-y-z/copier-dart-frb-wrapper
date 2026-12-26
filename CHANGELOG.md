@@ -1,5 +1,9 @@
 ## [Unreleased]
 
+### Added
+
+- **The Linux libraries have a declared glibc** (`copier.yml`, `template/scripts/verify_release_artifacts.py.jinja`, `template/README.md.jinja`, `scripts/test_verify_release_artifacts.py`) — a system with an older glibc than a library asks for refuses to load it, and nothing named that version: it comes from the image the release is built on and from the C code a dependency brings, so either can raise it without a word. Measured on the released archives of two generated projects, both built on Ubuntu 26.04: 2.38 in one, 2.34 in the other. `make verify-release-artifacts`, which the native build runs before it publishes, now prints the newest glibc each Linux library asks for. The new question `linux_min_glibc` names the newest it may ask for: a library that needs a newer one fails the build, and the README tells it to users. It is empty by default, and then the check only prints. On an update, answer it with what the last release needs: `make update-template ARGS="--version v4.30.0 --data linux_min_glibc=2.38"`.
+
 ### Changed
 
 - **Jobs that never got a runner are run again in a release too, five times at most** (`template/.github/workflows/rerun-unstarted.yml.jinja`, `template/.github/workflows/publish.yml.jinja`, `template/.github/rulesets/README.md.jinja`) — the native build was not watched at all, `Publish to pub.dev` only with `enable_integration_tests` and only for the checks after the upload, and a run was given up after two re-runs. On 2026-12-26 a release needed three re-runs by hand, two of them for its native build, and two days earlier two runs of `Tests` had used up both of theirs. All of a release's runs are now watched. What a release publishes still waits for the approval of its environment, which `make setup-repo-protections` sets up.

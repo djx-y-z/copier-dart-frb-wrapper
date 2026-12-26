@@ -167,6 +167,12 @@ copier copy https://github.com/djx-y-z/copier-dart-frb-wrapper . \
 | `ios_min_version` | iOS minimum deployment target | `13.0` | `15.0` |
 | `macos_min_version` | macOS minimum deployment target | `10.15` | `11.0` |
 
+### Linux Configuration
+
+| Variable | Description | Default | Example |
+|----------|-------------|---------|---------|
+| `linux_min_glibc` | Newest glibc the released Linux libraries may need: the native build refuses a library that needs a newer one, and the README names it. Empty: the build only prints what each library needs | `` | `2.38` |
+
 ### Android Configuration
 
 | Variable | Description | Default | Example |
