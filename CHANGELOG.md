@@ -2,9 +2,15 @@
 
 ### Changed
 
+- **Jobs that never got a runner are run again in a release too, five times at most** (`template/.github/workflows/rerun-unstarted.yml.jinja`, `template/.github/workflows/publish.yml.jinja`, `template/.github/rulesets/README.md.jinja`) — the native build was not watched at all, `Publish to pub.dev` only with `enable_integration_tests` and only for the checks after the upload, and a run was given up after two re-runs. On 2026-12-26 a release needed three re-runs by hand, two of them for its native build, and two days earlier two runs of `Tests` had used up both of theirs. All of a release's runs are now watched. What a release publishes still waits for the approval of its environment, which `make setup-repo-protections` sets up.
+
 - **A release's build and its upload do not touch the Actions cache** (`template/.github/workflows/build-{{ package_name }}.yml.jinja`, `template/.github/workflows/publish.yml.jinja`, `template/.github/actions/setup-fvm/action.yml.jinja`, `template/.github/actionlint.yaml`) — any job on `main` can write an entry that a tag's run restores, and `setup-dart` 1.9.0 began to restore the Dart SDK from there, in the job that holds the pub.dev token too. That is switched off, and both jobs carry GitHub's `cache-mode: none`, which holds for every action in them. actionlint 1.7.12 does not know the key yet, so its configuration lets exactly this one through.
 
 - **The pinned actions move to their current versions** (`template/.github/`, `.github/workflows/`) — `actions/create-github-app-token` 3.5.0, `peter-evans/create-pull-request` 8.1.4, `dart-lang/setup-dart` 1.9.0, `anthropics/claude-code-action` 1.0.298 and `dtolnay/rust-toolchain` of December. Dependabot does not read the workflows under `template/`, so they move here. The template's own workflows now pin `actions/checkout` by commit like the rest.
+
+### Fixed
+
+- **A newer run is known by its number, not by its place in the list** (`template/.github/workflows/rerun-unstarted.yml.jinja`, `scripts/test_rerun_unstarted.py`) — GitHub has answered with an older run first, and the first one was taken for the newest: on 2026-12-15 `main` of a generated project stayed red over a run nothing had replaced. A re-run somebody else had already started turned this workflow red as well. It asks GitHub up to three times now, and for a release's jobs in small pages: GitHub ends a request after ten seconds, and all 53 on one page took 8 to 11. Started again by hand later, it leaves a run that has moved on to another attempt. The script has tests now, which run it with a stand-in for `gh`.
 
 ## [4.29.0] - 2026-12-15
 
