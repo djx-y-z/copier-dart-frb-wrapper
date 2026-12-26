@@ -56,7 +56,7 @@ help:
 {%- if enable_web %}
 	@echo "    make setup-web                    - Install web build tools (wasm-pack $(WASM_PACK_VERSION))"
 {%- endif %}
-	@echo "    make setup-repo-protections       - Apply GitHub rulesets, Actions settings + both release environments (needs gh admin)"
+	@echo "    make setup-repo-protections       - Apply GitHub rulesets, settings, alerts + both release environments (needs gh admin)"
 	@echo ""
 	@echo "  BUILD & CODEGEN"
 	@echo "    make codegen                      - Generate Dart bindings from Rust code"
@@ -1162,8 +1162,8 @@ check-new-{{ package_name }}-version:
 {%- if enable_upstream_advisories and upstream_crates %}
 
 # {{ native_repo }}'s published security advisories, held against the crates
-# rust/Cargo.lock resolves: neither rust-audit (RustSec) nor Dependabot
-# (GitHub's global database) is guaranteed to see them. Run daily by
+# rust/Cargo.lock resolves: neither rust-audit (RustSec) nor Dependabot's alerts
+# (GitHub's global database) are guaranteed to see them. Run daily by
 # check-{{ package_name }}-updates.yml. Exits 1 when one covers a locked
 # version, 2 when they could not be fetched — which make reports as 2 either way.
 check-upstream-advisories:

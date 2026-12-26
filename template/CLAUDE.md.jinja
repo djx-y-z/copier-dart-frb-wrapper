@@ -842,7 +842,8 @@ described as our features.
 - {{ native_repo }}'s own security advisories are read daily
   (`make check-upstream-advisories`, a job of `check-{{ package_name }}-updates.yml`)
   and held against the crates `rust/Cargo.lock` resolves. `make rust-audit`
-  reads RustSec and Dependabot reads GitHub's global database, and an advisory
+  reads RustSec, and Dependabot's alerts, which `make setup-repo-protections`
+  turns on, read GitHub's global database; an advisory
   an upstream publishes only in its own repository reaches neither until
   someone files it there. A covered version, a range the check cannot read and
   a fetch that failed all turn the run red; drafts are never asked for

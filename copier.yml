@@ -260,8 +260,8 @@ enable_upstream_advisories:
     daily beside the update check: a locked version an advisory covers, or a
     check that could not run, turns the scheduled run red. An upstream that
     publishes advisories only in its own repository reaches neither RustSec,
-    which make rust-audit reads, nor GitHub's global database, which Dependabot
-    reads, until someone files it there.
+    which make rust-audit reads, nor GitHub's global database, which Dependabot's
+    alerts read, until someone files it there.
   default: true
   when: "{{ upstream_crates != '' }}"
 
@@ -633,8 +633,8 @@ _message_after_copy: |
 
   15. Harden releases (recommended for native/crypto libraries):
       After creating the GitHub repo and pushing, apply the repository rulesets,
-      Actions settings and both release environments in one command (needs
-      `gh` as a repo admin):
+      Actions settings, Dependabot alerts and both release environments in one
+      command (needs `gh` as a repo admin):
         make setup-repo-protections
       Rulesets live as committed JSON in .github/rulesets/ (edit them there);
       details + optional fields in .github/rulesets/README.md
