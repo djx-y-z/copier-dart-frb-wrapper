@@ -175,6 +175,7 @@ make codegen
 ### Step 5: Run Tests
 
 ```bash
+make build    # the library the tests load
 make test
 ```
 
@@ -274,7 +275,7 @@ This will:
 Check `rust/Cargo.toml`:
 ```toml
 [dependencies]
-{% if upstream_crates %}{{ upstream.primary() }} = {{ upstream.dependency(upstream.primary()) }}{% else %}# upstream crates with tags{% endif %}
+{% if not upstream_crates %}# upstream crates with tags{% elif upstream.source() == 'crates_io' %}{{ upstream.primary() }} = "=X.Y.Z"{% else %}{{ upstream.primary() }} = { git = "https://github.com/{{ native_repo }}", tag = "{{ upstream.example_pin('X.Y.Z') }}" }{% endif %}
 ```
 
 ### Step 2: Update Version
@@ -303,6 +304,7 @@ make codegen
 ### Step 5: Run Tests
 
 ```bash
+make build    # the library the tests load
 make test
 ```
 

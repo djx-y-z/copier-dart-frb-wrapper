@@ -248,7 +248,7 @@ cd project && copier update
 
 Key settings in `copier.yml`:
 
-- `_min_copier_version: "9.0.0"` - Minimum Copier version
+- `_min_copier_version: "9.3.1"` - Minimum Copier version
 - `_subdirectory: template` - Template files location
 - `_templates_suffix: .jinja` - Only process `.jinja` files
 - `_jinja_extensions` - Case conversion filters (jinja2-strcase)

@@ -16,7 +16,7 @@ A Copier template for generating Flutter/Dart packages that wrap native Rust lib
 ## Requirements
 
 - Python 3.8+
-- [Copier](https://copier.readthedocs.io/) 9.0+
+- [Copier](https://copier.readthedocs.io/) 9.3.1+
 - [jinja2-strcase](https://pypi.org/project/jinja2-strcase/) (for case conversion filters)
 
 ### Installation

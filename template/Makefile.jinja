@@ -47,7 +47,7 @@ help:
 	@echo "  SETUP"
 	@echo "    make setup                        - Full setup (FVM + Rust tools{% if enable_protoc %} + protoc{% endif %})"
 	@echo "    make setup-fvm                    - Install FVM and project Flutter version only"
-	@echo "    make setup-rust-tools             - Install Rust tools (cargo-audit, frb codegen)"
+	@echo "    make setup-rust-tools             - Install Rust tools (cargo-audit, cargo-deny, frb codegen)"
 	@echo "    make setup-frb-codegen            - Install pinned flutter_rust_bridge_codegen"
 {%- if enable_protoc %}
 	@echo "    make setup-protoc                 - Install protoc (Protocol Buffers compiler)"
@@ -507,8 +507,8 @@ EXAMPLE_FLUTTER ?= flutter
 # there have changed. The hook's results are neither, so after a build with the
 # same arguments Gradle reports the task UP-TO-DATE and nothing below runs: the
 # app keeps the library it was built with, and nothing says which one that was.
-# `make verify-example-library` then failed a run in which every test had passed,
-# a profile run under `flutter drive` repeated after the try before it was killed;
+# Seen in a profile run under `flutter drive`, repeated after the try before it
+# was killed: every test passed, over another library than the run was for;
 # measured on 3.38.4 with two identical `flutter build apk --profile`. With the
 # outputs gone the task runs again, a few seconds' work.
 forget_hook_results = rm -rf .dart_tool/hooks_runner/{{ package_name }} $(EXAMPLE_DIR)/.dart_tool/hooks_runner/{{ package_name }} \

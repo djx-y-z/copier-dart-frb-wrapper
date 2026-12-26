@@ -24,7 +24,7 @@ make build --target aarch64-apple-darwin  # make interprets --target as its own 
 ```bash
 make setup                        # Full setup (FVM + Rust tools{% if enable_protoc %} + protoc{% endif %})
 make setup-fvm                    # Install FVM + Flutter only
-make setup-rust-tools             # Install Rust tools (cargo-audit, frb_codegen)
+make setup-rust-tools             # Install Rust tools (cargo-audit, cargo-deny, frb_codegen)
 {%- if enable_protoc %}
 make setup-protoc                 # Install protoc (Protocol Buffers compiler)
 {%- endif %}
@@ -866,7 +866,7 @@ FVM is automatically installed by `make setup`.
 On Windows, install `make` first:
 - Chocolatey: `choco install make`
 - Scoop: `scoop install make`
-- Or use Git Bash / WSL
+- Or use WSL, with `make` installed there
 
 ## Changelog Format
 
@@ -982,5 +982,9 @@ Claude Code skills available in this project (invoke with `/<skill>` or used aut
 
 | Skill | Description |
 |-------|-------------|
-| `release-package` | Prepare a new version for publication to pub.dev |
+| `build-native` | Build the native libraries for a given platform |
+| `frb-patterns` | Flutter Rust Bridge patterns and conventions for this project |
+| `release-frb-crate` | Release a new `{{ crate_name }}` native crate (stage 1) |
+| `release-package` | Prepare a new version for publication to pub.dev (stage 2) |
+| `update-{{ package_name }}` | Update the upstream {{ native_library_name }} version |
 | `update-template` | Update copier template to latest version |
