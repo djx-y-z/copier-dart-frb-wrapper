@@ -18,6 +18,8 @@
 
 - **The pinned actions move to their current versions** (`template/.github/`, `.github/workflows/`) — `actions/create-github-app-token` 3.5.0, `peter-evans/create-pull-request` 8.1.4, `dart-lang/setup-dart` 1.9.0, `anthropics/claude-code-action` 1.0.298 and `dtolnay/rust-toolchain` of December. Dependabot does not read the workflows under `template/`, so they move here. The template's own workflows now pin `actions/checkout` by commit like the rest.
 
+- **The Android jobs print the version of adb, and the notes on hung installs are corrected** (`template/.github/workflows/{% if enable_integration_tests %}integration-reusable.yml{% endif %}.jinja`, `template/CLAUDE.md.jinja`) — they blamed the runner image. Counted over the API 24 jobs of two generated projects, 5 of 95 met an install that never returned under adb 37.0.1, and 31 of 187 since 37.0.3 came out on 2026-11-19. The cause is not known. Such a job did not fail on the package: re-run it.
+
 ### Fixed
 
 - **A newer run is known by its number, not by its place in the list** (`template/.github/workflows/rerun-unstarted.yml.jinja`, `scripts/test_rerun_unstarted.py`) — GitHub has answered with an older run first, and the first one was taken for the newest: on 2026-12-15 `main` of a generated project stayed red over a run nothing had replaced. A re-run somebody else had already started turned this workflow red as well. It asks GitHub up to three times now, and for a release's jobs in small pages: GitHub ends a request after ten seconds, and all 53 on one page took 8 to 11. Started again by hand later, it leaves a run that has moved on to another attempt. The script has tests now, which run it with a stand-in for `gh`.
