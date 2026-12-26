@@ -469,6 +469,30 @@ _tasks:
       --project-name example
       --org com.{{ package_name }}
 
+  # Xcode 27 builds nothing below iOS 15 or macOS 12, and the templates of the
+  # Flutter this pins write 13.0 and 10.15. Raised to that, or to the library's
+  # own target where it is newer; what is newer already stays. A list, which
+  # copier runs without a shell, and in copier's own Python: cmd on Windows has
+  # other quotes than sh, and no perl or sed.
+  - command:
+      - "{{ _copier_python }}"
+      - -c
+      - |
+        import pathlib, re
+        def number(version):
+            return [int(part) for part in version.split(".")]
+        for system, name, lowest, library in (
+            ("ios", "IPHONEOS", "15.0", "{{ ios_min_version }}"),
+            ("macos", "MACOSX", "12.0", "{{ macos_min_version }}"),
+        ):
+            project = pathlib.Path("example", system, "Runner.xcodeproj", "project.pbxproj")
+            text = re.sub(
+                "(" + name + r"_DEPLOYMENT_TARGET = )([\d.]+)",
+                lambda found: found[1] + max(found[2], lowest, library, key=number),
+                project.read_bytes().decode(),
+            )
+            project.write_bytes(text.encode())
+
   # Copy template files to example and remove default widget_test.dart
   - command: >-
       cp _templates/example_pubspec.yaml example/pubspec.yaml &&
