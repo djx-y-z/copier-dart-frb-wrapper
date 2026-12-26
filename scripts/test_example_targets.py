@@ -1,10 +1,13 @@
-"""The step of `copier.yml` that raises the example app's Apple targets, run as copier runs it.
+"""The example app's Apple targets: the step of `copier.yml` that raises them, run as
+copier runs it, and the part of the Makefile that hands them to Xcode.
 
 The renders in CI skip the steps, so nothing else sees this one before somebody
 generates a project.
 """
 
+import os
 import pathlib
+import platform
 import re
 import subprocess
 import sys
@@ -53,6 +56,37 @@ class ExampleTargets(unittest.TestCase):
 
     def test_versions_are_compared_as_numbers(self):
         self.assertEqual(raised("9.0", "10.9", "15.10", "12.0"), ("15.10", "12.0"))
+
+
+def exported(ios, macos):
+    """What a recipe that builds the example app gets from the Makefile, under this machine's make."""
+    text = (ROOT / "template/Makefile.jinja").read_text()
+    part = text[text.index("# Xcode 27 builds nothing below") : text.index("# Run example/integration_test/ on a device.")]
+    assert "{{" not in part and "{%" not in part, "an answer this test does not know"
+    recipe = '%:\n\t@echo "$$FLUTTER_XCODE_IPHONEOS_DEPLOYMENT_TARGET $$FLUTTER_XCODE_MACOSX_DEPLOYMENT_TARGET"\n'
+    with tempfile.TemporaryDirectory() as tmp:
+        for system, name, version in (("ios", "IPHONEOS", ios), ("macos", "MACOSX", macos)):
+            file = pathlib.Path(tmp, "example", system, "Runner.xcodeproj/project.pbxproj")
+            file.parent.mkdir(parents=True)
+            file.write_text(f"\t\t\t\t{name}_DEPLOYMENT_TARGET = {version};\n" * 3)
+        pathlib.Path(tmp, "Makefile").write_text(f"EXAMPLE_DIR = example\n{part}\n{recipe}")
+        # A shell leaves a short string last in the environment, and make 4.4 on
+        # Linux crashed on it (4.30.0, every `make build-example`).
+        env = {"PATH": os.environ["PATH"], "_": "make"}
+        made = subprocess.run(["make", "build-example"], cwd=tmp, env=env, capture_output=True, text=True)
+        assert made.returncode == 0, f"make exited with {made.returncode}: {made.stderr}"
+        return made.stdout.split()
+
+
+class ExportedToXcode(unittest.TestCase):
+    def expect(self, given, wanted):
+        self.assertEqual(exported(*given), wanted if platform.system() == "Darwin" else [])
+
+    def test_an_older_app_gets_the_lowest_xcode_takes(self):
+        self.expect(("13.0", "10.15"), ["15.0", "12.0"])
+
+    def test_a_newer_app_keeps_its_own(self):
+        self.expect(("16.0", "12.3"), ["16.0", "12.3"])
 
 
 if __name__ == "__main__":

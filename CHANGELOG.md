@@ -1,3 +1,9 @@
+## [Unreleased]
+
+### Fixed
+
+- **On Linux `make build-example` crashed, and so did six more targets of the example app** (`template/Makefile.jinja`, `scripts/test_example_targets.py`) — 4.30.0 hands them two variables for Xcode, and worked their values out with a `$(shell …)` inside the variable. To pass such a variable on, make 4.4, which Ubuntu 26.04 has, searches its own environment for it and reads past the end of every string there that is shorter than the variable's name. On Linux the last of them ends where the process's memory does, and a shell leaves a short one last, `_=/usr/bin/make`. So both Android jobs of the first two projects that took 4.30.0 died of a segmentation fault, while the Linux jobs passed: `xvfb-run`, which starts make there, leaves a longer string last. macOS ships make 3.81, so nothing showed there either. The values are now read once, as make starts, and only where there is an Xcode. A new test runs that part of the Makefile under the machine's own make, with a short string last.
+
 ## [4.30.0] - 2026-12-26
 
 ### Added
