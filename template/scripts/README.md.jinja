@@ -1,3 +1,4 @@
+{%- import "macros/upstream.jinja" as upstream with context -%}
 # {{ package_name }} Scripts
 
 Development scripts for managing the {{ package_name }} Dart package.
@@ -33,7 +34,7 @@ make check-new-{{ package_name }}-version
 make check-new-{{ package_name }}-version ARGS="--update"
 
 # Update to specific version
-make check-new-{{ package_name }}-version ARGS="--update --version {{ upstream_version }}"
+make check-new-{{ package_name }}-version ARGS="--update --version {{ upstream.example_pin('X.Y.Z') }}"
 
 # Force update even if versions match
 make check-new-{{ package_name }}-version ARGS="--update --force"
@@ -72,6 +73,9 @@ When modifying Rust API code in `rust/src/api/`:
 # Regenerate Flutter Rust Bridge bindings
 make codegen
 
+# Build the library the tests load
+make build
+
 # Test
 make test
 ```
@@ -86,6 +90,9 @@ make check-new-{{ package_name }}-version ARGS="--update"
 # 1. Edit rust/Cargo.toml - update {{ native_library_name }}-protocol tag to new version
 # 2. Update Cargo.lock (also regenerates THIRD_PARTY_NOTICES.txt)
 make rust-update
+
+# Build the library the tests load
+make build
 
 # Test
 make test

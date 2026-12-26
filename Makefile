@@ -26,7 +26,7 @@ help:
 	@echo "    make release ARGS=\"--version X.Y.Z --no-push\"  - Prepare locally, do not push"
 	@echo ""
 	@echo "  Checks:"
-	@echo "    make test                              - Test the release script's pure decisions"
+	@echo "    make test                              - Test this repository's scripts and the template's Python and shell ones"
 	@echo ""
 	@echo "  Testing the template (render it into a scratch directory) is driven"
 	@echo "  by the 'test-template' Claude skill; see .claude/skills/."
@@ -42,8 +42,10 @@ help:
 release:
 	@$(PYTHON) scripts/release.py $(ARGS)
 
-# Covers the release script's pure decisions — the resume predicate and the
-# CHANGELOG rewrite. Stdlib unittest, no dependencies to install.
+# Covers the release script's pure decisions (the resume predicate and the
+# CHANGELOG rewrite) and, run as they are, scripts of the template that no
+# generated project tests: the restart of jobs that got no runner, the check of
+# the release archives. Stdlib unittest, no dependencies to install.
 #
 # Discovery is rooted at scripts/ because the tests import `release` as a
 # top-level module. That means a test file placed anywhere else is not run and

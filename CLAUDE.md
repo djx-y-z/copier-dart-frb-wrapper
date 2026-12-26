@@ -77,8 +77,9 @@ copier-dart-frb-wrapper/
 | `flutter_sdk_version` | string | `>=3.38.0` | Flutter SDK version constraint |
 | `ios_min_version` | string | `13.0` | iOS minimum deployment target |
 | `macos_min_version` | string | `10.15` | macOS minimum deployment target |
-| `android_min_sdk` | string | `21` | Android minimum SDK |
-| `android_compile_sdk` | string | `34` | Android compile SDK |
+| `linux_min_glibc` | string | `` | Newest glibc the released Linux libraries may need; empty prints it and refuses nothing |
+| `android_min_sdk` | string | `24` | Android minimum SDK |
+| `android_compile_sdk` | string | `36` | Android compile SDK |
 | `android_ndk_version` | string | `28.2.13676358` | Android NDK version for Rust (r28+: Clang 17 cannot assemble OpenSSL 3.6) |
 | `android_gradle_version` | string | `8.11.1` | Android Gradle plugin version |
 | `android_java_version` | enum | `17` | Java version for Android compilation (11/17/21) |
@@ -247,7 +248,7 @@ cd project && copier update
 
 Key settings in `copier.yml`:
 
-- `_min_copier_version: "9.0.0"` - Minimum Copier version
+- `_min_copier_version: "9.3.1"` - Minimum Copier version
 - `_subdirectory: template` - Template files location
 - `_templates_suffix: .jinja` - Only process `.jinja` files
 - `_jinja_extensions` - Case conversion filters (jinja2-strcase)

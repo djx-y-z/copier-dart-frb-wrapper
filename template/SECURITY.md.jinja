@@ -72,7 +72,7 @@ CI workflows run with a least-privilege `GITHUB_TOKEN` (`contents: read` by defa
 
 ### Build Security
 
-- **Reproducible Builds**: CI builds are automated and reproducible
+- **Automated Builds**: CI builds the released binaries from the tagged source, with pinned dependencies, and attests where they come from. That two builds give the same bytes is not checked
 - **Minimal Dependencies**: We keep dependencies minimal and well-audited
 - **LTO and Stripping**: Release builds use Link-Time Optimization and symbol stripping
 - **Hardened profile**: the wrapper crate is compiled with `overflow-checks` (integer overflow panics instead of wrapping) and `unsafe_code = "deny"` on hand-written code

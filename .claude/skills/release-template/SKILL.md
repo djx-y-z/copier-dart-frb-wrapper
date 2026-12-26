@@ -47,7 +47,7 @@ Useful variants:
 
 ```bash
 make release ARGS="--version 4.3.0 --no-push"   # prepare locally, inspect, push by hand
-make test                                        # the release script's own tests
+make test                                        # this repository's script tests
 ```
 
 ## Versioning Rules

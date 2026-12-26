@@ -1,3 +1,4 @@
+{%- import "macros/upstream.jinja" as upstream with context -%}
 #!/usr/bin/env dart
 
 /// Check for {{ native_library_name }} updates.
@@ -28,7 +29,7 @@
 ///   fvm dart scripts/check_new_upstream_version.dart --update --ci
 ///
 ///   # Update to specific version
-///   fvm dart scripts/check_new_upstream_version.dart --update --version {{ upstream_version | default('v1.0.0', true) }}
+///   fvm dart scripts/check_new_upstream_version.dart --update --version {{ upstream.example_pin('X.Y.Z') }}
 ///
 ///   # Output JSON for scripting
 ///   fvm dart scripts/check_new_upstream_version.dart --json
@@ -131,7 +132,7 @@ Examples:
   fvm dart scripts/check_new_upstream_version.dart --update --ci
 
   # Update to specific version
-  fvm dart scripts/check_new_upstream_version.dart --update --version {{ upstream_version }}
+  fvm dart scripts/check_new_upstream_version.dart --update --version {{ upstream.example_pin('X.Y.Z') }}
 
   # Output JSON for scripting
   fvm dart scripts/check_new_upstream_version.dart --json

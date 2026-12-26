@@ -31,7 +31,7 @@ jobs:
     name: Script tests
     runs-on: ubuntu-26.04
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # python3 is preinstalled; `make test` is `python -m unittest` and needs
       # nothing else.
@@ -42,7 +42,7 @@ jobs:
     name: Render the template
     runs-on: ubuntu-26.04
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # Pinned by hand, like actionlint below: nothing bumps a `pip install`
       # line automatically. copier only renders here — it ships nothing — but a
@@ -331,7 +331,7 @@ jobs:
               -d upstream_version=v1.2.3
               -d enable_integration_tests=true
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # Same pins as the render job; see the note there.
       - name: Install copier
@@ -345,7 +345,7 @@ jobs:
       # and this job would then go red over code nobody changed. Move it with
       # `flutter_version`. Same action pin as setup-fvm in the template.
       - name: Setup Dart SDK
-        uses: dart-lang/setup-dart@6afc89df92d6eb3834022f73cd65adc8cdfcb92d # v1.8.1
+        uses: dart-lang/setup-dart@cee4e449d4fea02e63936d7de06aebedcd436e91 # v1.9.0
         with:
           sdk: 3.10.3
 
@@ -415,6 +415,8 @@ jobs:
             test/scripts/check_updates_test.dart
             test/scripts/common_test.dart
             test/scripts/release_test.dart
+            test/scripts/release_frb_test.dart
+            test/scripts/check_deployment_targets_test.dart
             test/scripts/update_changelog_test.dart
             test/scripts/update_template_test.dart
             test/scripts/repo_protections_test.dart
