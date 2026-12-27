@@ -167,7 +167,7 @@ help:
 	@echo ""
 	@echo "  DART QUALITY"
 	@echo "    make test                         - Run tests"
-	@echo "                                        Example: make test ARGS=\"test/example_test.dart\""
+	@echo "                                        Example: make test ARGS=\"test/{{ package_name }}_test.dart\""
 	@echo "    make coverage                     - Run tests with coverage report"
 	@echo "    make analyze                      - Run static analysis"
 	@echo "                                        Example: make analyze ARGS=\"--fatal-infos\""
@@ -703,14 +703,16 @@ export WASM_BINDGEN_TEST_TIMEOUT
 
 # Run the crate's #[wasm_bindgen_test] tests in a real headless browser.
 #
-# THE ONLY TARGET HERE THAT EXECUTES WEB CODE. `make test` is the Dart VM and
-# `make build-web` builds without running, so without this every
-# `cfg(target_arch = "wasm32")` branch in the crate is reachable by no check at
-# all. Those branches are precisely the ones nothing else can cover: a wasm32
-# body is a *different implementation* of the same function rather than the
-# same code running on another host, so a green native suite says nothing about
-# it. `current_time()` in rust/src/utils.rs is the scaffold's example — native
-# reads the system clock, wasm32 calls into JavaScript.
+# NOTHING ELSE RUNS THEM. `make test` is the Dart VM and `make build-web`
+# builds without running.
+{%- if enable_integration_tests %} `make test-example-web` runs the module, called from
+# Dart, so it reaches a `cfg(target_arch = "wasm32")` branch only where a
+# bridged function goes through one.
+{%- endif %} A wasm32 body is a *different
+# implementation* of the same function rather than the same code running on
+# another host, so a green native suite says nothing about it. `current_time()`
+# in rust/src/utils.rs is the scaffold's example — native reads the system
+# clock, wasm32 calls into JavaScript.
 #
 # ⚠ Pass a chromedriver. wasm-pack looks for one on $$PATH, honours
 # `--chromedriver`, and otherwise DOWNLOADS THE LATEST — an unpinned network
