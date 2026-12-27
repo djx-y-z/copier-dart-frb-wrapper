@@ -226,7 +226,7 @@ reverts it, which turns a red build into a red build nobody can reproduce.
    reference to an error, and `make rust-doc` runs under `-D warnings`)
 {%- if enable_web %}
 5. If you touched a `cfg(target_arch = "wasm32")` branch, run `make test-web` —
-   it is the only check that executes web code, and it needs a chromedriver:
+   nothing else runs the crate's own browser tests, and it needs a chromedriver:
    `make test-web CHROMEDRIVER=/path/to/chromedriver`
 6. Update documentation if needed
 7. Update CHANGELOG.md with your changes
@@ -301,12 +301,17 @@ make rust-update
 # 4. Regenerate bindings
 make codegen
 
-# 5. Update CHANGELOG with AI (see "Setting up AI Changelog" below)
+# 5. Build the library, then test. Without the build the tests stop at a library
+#    built before the update, or load the released one, which is still the
+#    previous {{ native_library_name }}
+make build
+make test
+
+# 6. Update CHANGELOG with AI (see "Setting up AI Changelog" below)
 AI_MODELS=anthropic/claude-opus-5 ANTHROPIC_API_KEY=xxx \
   make update-changelog ARGS="--version {{ upstream.example_pin('1.0.0') }}"
 
-# 6. Test and commit
-make test
+# 7. Commit
 git add .
 git commit -m "chore: update {{ native_library_name }} to v1.0.0"
 ```
@@ -426,12 +431,12 @@ never appears on the default branch and nothing watching `main` would ever see
 it. The workflow therefore also looks at open, bot-authored pull requests and
 repairs them **by committing to their own branch**.
 
-Most of those never reach a model. The commonest reason such a pull request is
-red is that the update workflow could not RUN the binding generator and left the
-branch labelled `codegen-failed`; the repair simply runs it, commits whatever it
-writes, and removes the label. A model is asked only when the generator itself
-fails against the new pin, which is what an upstream change of shape looks like
-from the inside.
+Not every repair needs a model. When the update workflow could not RUN the
+binding generator, it leaves the branch labelled `codegen-failed`; the repair
+then simply runs it, commits whatever it writes, and removes the label. A model
+is asked about such a branch only when the generator itself fails against the new
+pin, which is what an upstream change of shape looks like from the inside. A
+branch without the label, red for any other reason, goes to the model at once.
 
 The repair does not wait for its schedule when an update breaks the build: the
 update workflow's `repair-on-red` job waits for the new pull request's Tests
@@ -496,16 +501,11 @@ publish the first version by hand: `make publish-dry-run`, then
 
 See [dart.dev/tools/pub/automated-publishing](https://dart.dev/tools/pub/automated-publishing) for details.
 
-**On GitHub (create environment):**
-
-1. Go to your repository → **Settings → Environments**
-2. Click **New environment** → name it exactly `pub.dev`
-3. Under **Deployment protection rules**:
-   - Check **Required reviewers** → add yourself (and/or your team) as reviewer
-   - Uncheck **Allow administrators to bypass configured protection rules**
-4. Click **Save protection rules**
-
-> The `pub.dev` environment is required by the publish workflow. Its protection rules make the publish job wait for manual approval, preventing accidental releases.
+**On GitHub:** `make setup-repo-protections` creates the `pub.dev` environment
+the publish workflow names, with you as its required reviewer, no bypass for
+administrators, and entry only from `v*` tags. The publish job then waits for
+your approval. [`.github/rulesets/README.md`](.github/rulesets/README.md) says
+what else the command sets.
 
 ## Releasing (two stages)
 
@@ -528,15 +528,18 @@ are versioned and released separately.
    ```bash
    make release ARGS="--version X.Y.Z"
    ```
-   Verifies the stage-1 `{{ crate_name }}-<crate>` release exists{% if enable_integration_tests %} and that the
-   integration tests passed on it, validates with a publish dry-run (on the
-   clean, pre-bump tree), bumps `pubspec.yaml`,{% else %}, validates with
-   a publish dry-run (on the clean, pre-bump tree), bumps `pubspec.yaml`,{% endif %}
+   Verifies that the stage-1 `{{ crate_name }}-<crate>` release exists{% if enable_integration_tests %}, was built
+   from this tree, and passed the integration tests, validates with a publish
+   dry-run (on the clean, pre-bump tree), bumps `pubspec.yaml`,{% else %} and was
+   built from this tree, validates with a publish dry-run (on the clean, pre-bump
+   tree), bumps `pubspec.yaml`,{% endif %}
    finalizes the CHANGELOG (`[Unreleased]` → `[X.Y.Z]` + compare links; no empty
    `[Unreleased]` is left behind — the next unreleased change recreates it),{% if enable_web %}
    installs the web module the native build released for the crate version
    (`make fetch-web`: checksum and build attestation verified) with its
-   `web_module.json`,{% endif %} then creates a **signed** commit + tag `vX.Y.Z` and pushes.
+   `web_module.json`,{% endif %} checks the result against pub.dev's upload limits, which the
+   dry run does not check, then creates a **signed** commit + tag `vX.Y.Z` and
+   pushes.
    `publish.yml` publishes to pub.dev{% if enable_web %}, after checking the tagged module
    against the release again{% endif %}.
 
@@ -582,7 +585,7 @@ verify / roll back, and how to configure the `native-build` environment — is i
 ## Third-party notices
 
 `THIRD_PARTY_NOTICES.txt` is generated from the resolved Rust dependency graph
-and verified byte-for-byte in CI, in `build-<package>.yml` and in both release
+and verified byte-for-byte in CI, in `build-{{ package_name }}.yml` and in both release
 preflights. Regenerate it with `make third-party-notices` after any dependency
 change — `make rust-update` already does. `make verify-third-party-notices`
 prints the first differing line and the entries unique to each side, so a CI
@@ -650,12 +653,18 @@ read is not a source that agrees.
 
 `make verify-frb-pins` checks that every one of them that has something to say
 agrees, and that the constraint is written in that form. It runs in CI on the
-Linux leg and costs six file reads at most — no build, no network. Moving the
-version means moving `frb_version` in `.copier-answers.yml` and the `=` pin in
-every cargo manifest that carries one, then `make setup-frb-codegen` and
-`make codegen` so the installed generator and the committed bindings match; a
-pull request that edits one of them is wrong by construction, which is why
+Linux leg and costs six file reads at most — no build, no network.
+
+Moving the version means moving every copy that is written by hand — the range in
+`pubspec.yaml`, `FRB_CODEGEN_VERSION` in the `Makefile`, the `=` pin in every
+cargo manifest that carries one and `frb_version` in `.copier-answers.yml` — then
+`make setup-frb-codegen` and `make codegen`, which writes the last, the bindings.
+A pull request that edits one of them is wrong by construction, which is why
 Dependabot is told to leave `flutter_rust_bridge` alone.
+{%- if enable_web %} Read `loadWebModule` in
+`lib/src/platform/platform_web.dart` against the new version's own loader too, as
+its comment asks.
+{%- endif %}
 
 ## Makefile Commands Reference
 

@@ -399,7 +399,7 @@ jobs:
           # layout with a comment, so a project with other names lays it out
           # the same; this render checks one set of names.
           dart format --output=none --set-exit-if-changed scripts test/scripts test/platform
-          dart analyze --fatal-infos test/scripts
+          dart analyze --fatal-infos test/scripts test/platform
           # The command-line scripts no test imports. Errors and warnings fail
           # here; their style is held to what the rest of scripts/ is held to,
           # which analysis_options.yaml leaves out.
@@ -426,6 +426,7 @@ jobs:
             test/scripts/ai_client_test.dart
             test/scripts/android_ndk_test.dart
             test/hook/build_hook_test.dart
+            test/platform/native_asset_search_paths_test.dart
           )
           # Rendered only where there are upstream crates to check.
           if [ -e test/scripts/upstream_advisories_test.dart ]; then
