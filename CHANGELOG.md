@@ -1,3 +1,9 @@
+## [Unreleased]
+
+### Security
+
+- **A shipped program loads only the library it shipped with** (`template/lib/src/platform/platform_io.dart.jinja`, `template/lib/src/platform/platform_web.dart.jinja`, `template/lib/src/{{ package_name }}.dart.jinja`, `template/test/platform/`, `template/SECURITY.md.jinja`, `.github/workflows/test.yml`) — a program made by `dart build cli`, or a Flutter desktop app in release mode, looked for the native library in `.dart_tool/lib/`, `build/native_assets/<os>/` and `rust/target/release/` under the directory it was started in, `.dart_tool/lib/` before the copy it ships with. flutter_rust_bridge's loader then asked the system for the library by a bare name, and macOS looks for one in the working directory before an app's own bundle, Windows after the program's own directory. Started in a directory somebody else can write to, such as an unpacked archive or a shared folder, the program ran the library planted there: measured in two generated projects. A program compiled with `dart.vm.product` now looks only in its own bundle. On macOS and Windows it opens the last place by its full path, not by a name; the path is not an `@rpath` on macOS, because Flutter's engine lists `/usr/local/lib` before the app. Only on Linux does it still ask the system, which does not look in the working directory there. `dart run`, `dart test`, `flutter test` and debug and profile builds search as before. A new test builds a program with `dart build cli` and starts it among copies of the library planted under every name in question: with the old loader it runs one of them, with the new one none. `SECURITY.md` says where each kind of program looks. The main class's docstring no longer tells a command-line app to build the library by hand, nor that `dart pub get` runs the build hook.
+
 ## [4.30.1] - 2026-12-26
 
 ### Fixed
