@@ -95,7 +95,8 @@ jobs:
           # Web support, rather than staying half-rendered.
           dest="$RUNNER_TEMP/render-noweb"
           for f in scripts/web_module.dart scripts/src/web_module.dart \
-              test/scripts/web_module_test.dart wasm; do
+              test/scripts/web_module_test.dart wasm \
+              .github/workflows/web-engines.yml; do
             if [ -e "$dest/$f" ]; then
               echo "::error::$f was rendered without Web support"
               exit 1
@@ -104,9 +105,10 @@ jobs:
               { echo "::error::$f is missing with Web support"; exit 1; }
           done
           if grep -rq -e fetch-web -e verify-web -e restore-web -e web_module \
-              -e wasm/ "$dest/Makefile" "$dest/.github" "$dest/scripts" \
+              -e wasm/ -e test-web -e web-engines -e 'Web engines' \
+              "$dest/Makefile" "$dest/.github" "$dest/scripts" \
               "$dest/pubspec.yaml" "$dest/.gitattributes" "$dest/.pubignore"; then
-            echo "::error::The web module is still referenced without Web support"
+            echo "::error::Something of the web is still referenced without Web support"
             exit 1
           fi
 

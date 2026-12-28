@@ -431,7 +431,7 @@ make rust-check         # Check Rust code compiles
 make rust-doc           # Rustdoc GATE: intra-doc links, -D warnings
 make rust-geiger        # Unsafe-expression census (diagnostic, not gated)
 make rust-audit         # Audit Rust dependencies for vulnerabilities
-make test-web           # Browser tests in headless Chrome - if enable_web=true
+make test-web           # Browser tests in headless Chrome, Firefox or Safari - if enable_web=true
 
 # Dart Quality
 make test               # Run tests

@@ -56,6 +56,9 @@ on:
   workflow_run:
     workflows:
       - Tests
+{%- if enable_web %}
+      - Web engines
+{%- endif %}
 {%- if enable_integration_tests %}
       - Integration Tests
 {%- endif %}
