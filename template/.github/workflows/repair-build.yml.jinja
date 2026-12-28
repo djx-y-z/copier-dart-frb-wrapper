@@ -1143,9 +1143,9 @@ jobs:
 
       # Not preinstalled on runners, and its absence is not a small gap: the
       # agent is allowed to run `make codegen` and is told never to hand-edit a
-      # generated file, and without this step that command exits 127. The one
-      # pull request this workflow has ever opened did exactly what the missing
-      # binary leaves an agent with — it hand-edited the generated file to make
+      # generated file, and without this step that command exits 127. The first
+      # pull request this workflow opened did exactly what the missing binary
+      # leaves an agent with — it hand-edited the generated file to make
       # the complaint go away, and said in its own notes that it could not run
       # the generator. That was read as a model being careless. It was a
       # toolchain that was not there.
@@ -1647,7 +1647,7 @@ jobs:
           # block references `$AGENT_OPENCODE_MODEL` under `set -u`, so without
           # it this step died with "unbound variable" before OpenCode was ever
           # invoked. The comment describing the variable was here; the variable
-          # was not. Nothing caught it because this workflow has never run in
+          # was not. Nothing caught it because this workflow had never run in
           # CI, and the bench runs passed `--model` on the command line by hand.
           # The default was measured, not picked from a leaderboard. Seven
           # models ran the same real failure three or more times each, scored on
@@ -1909,8 +1909,8 @@ jobs:
           # below, which used to run only on the way to a pull request.
           cp "$VERDICT" "$RUNNER_TEMP/verdict.json"
 
-      # The check that would have caught the only pull request this workflow
-      # has ever opened. That one made a red build green by editing a GENERATED
+      # The check that would have caught the first pull request this workflow
+      # opened. That one made a red build green by editing a GENERATED
       # file — one line, `codegenVersion`, silencing a consistency check rather
       # than removing its cause — and it compiled, it passed the tests, and it
       # reached a human. An AI reviewer caught it; nothing deterministic did.

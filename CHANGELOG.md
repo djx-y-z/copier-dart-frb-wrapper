@@ -18,6 +18,8 @@
 
 - **Update pull requests that have become pointless are closed on any day** (`template/.github/workflows/check-{{ package_name }}-updates.yml.jinja`, `template/.github/workflows/check-template-updates.yml.jinja`, `scripts/test_update_pull_requests.py`) — the daily run closed older ones only while it had an update to propose, so with nothing left to update they stayed open until somebody closed them by hand. It now also closes those for a version the default branch already has. One that a person or the build repair has worked on stays open, as before. One into another branch than the default is no longer looked at: a run started by hand can work on a release branch, and what the default branch has does not replace that update.
 
+- **The agents' prompts say what the checks really cover** (`template/.github/agent-prompts/pr-review.md`, `template/.github/agent-prompts/repair-build.md`) — the reviewer was told that clippy runs on four platforms, and it runs on Linux, so Rust behind another platform's `cfg` passes no lint. The repair was told that two checks are missing from its own list. There are more, among them compiling for Android and iOS, the oldest supported Rust and the fuzz targets. It also did not know that a search from the repository root skips `.agent-scratch/`, where the upstream source lies.
+
 ## [4.31.0] - 2026-12-28
 
 ### Added

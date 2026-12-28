@@ -137,9 +137,11 @@ stop being read.
 
 - **Anything a tool already enforces.** Formatting, import order, lint
   warnings, type errors, dead code, clippy pedantry, analyzer infos. This pull
-  request is checked by `make format-check`, `make analyze ARGS="--fatal-infos"`
-  and `make rust-clippy` on four platforms, and every one of those is stricter
-  and more reliable than you are.
+  request is checked by `make format-check` and
+  `make analyze ARGS="--fatal-infos"` on four platforms and by
+  `make rust-clippy` on Linux, and every one of those is stricter and more
+  reliable than you are. What no lint reads is Rust behind the `cfg` of Windows,
+  macOS, iOS or Android.
 - **Style and taste.** Naming, comment density, where a function should live,
   whether something "could be cleaner". Not your call and not worth a comment.
 - **Speculation you cannot ground.** "This might be slow", "this could
