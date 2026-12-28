@@ -47,6 +47,9 @@ prior adoption lives. **Move it to `### For Users`** if the release changes what
 the published package does at build or run time — that call is yours, and the
 entry is written only from the diff that actually landed.
 
+Where the patches were too long to show the model whole, the PR names the ones it
+read only the beginning of, and what the rest of them changes is yours to add.
+
 Read the diff itself, not just the summary: a template release describes changes
 for every project generated from it, and parts of it arrive here as a no-op.
 

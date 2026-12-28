@@ -397,6 +397,8 @@ jobs:
             | `make analyze --fatal-infos` | ${{"{{"}} steps.gates.outputs.analyze == 'true' && 'pass' || steps.gates.outputs.analyze == 'blocked' && 'not run: `make` cannot read the `Makefile`' || '**fail**' {{"}}"}} |
             | CHANGELOG entry | ${{"{{"}} steps.update.outputs.changelog_updated == 'true' && format('written by `{0}`', steps.update.outputs.ai_provider) || format('**not written** ({0})', steps.update.outputs.changelog_error) {{"}}"}} |
 
+            ${{"{{"}} steps.update.outputs.partly_shown != '' && format('The model was shown only the beginning of these patches, so the entry does not cover what the rest of them changes: {0}.', steps.update.outputs.partly_shown) || '' {{"}}"}}
+
             ### Template changelog for this range
 
             ${{"{{"}} steps.check.outputs.changelog {{"}}"}}

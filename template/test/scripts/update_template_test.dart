@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math';
 
 import 'package:test/test.dart';
 
@@ -697,7 +698,7 @@ void main() {
           'NEW.md': newFilePatch('NEW.md', 'brand new\n'),
         },
         conflicts: ['ci.yml'],
-      );
+      ).text;
       expect(
         text,
         startsWith(
@@ -718,35 +719,89 @@ void main() {
     });
 
     test('cuts a long patch at a line, and says so', () {
-      final text = describeUpdateDiff(
+      final diff = describeUpdateDiff(
         status: ' M big.dart',
         patches: {'big.dart': List.generate(10, (i) => '+line $i').join('\n')},
-        perFile: 30,
+        total: 30,
       );
-      expect(text, contains('+line 0\n+line 1\n+line 2\n```'));
-      expect(text, isNot(contains('+line 4')));
-      expect(text, contains('(cut at 30 characters; the rest is not shown)'));
+      expect(diff.text, contains('+line 0\n+line 1\n+line 2\n```'));
+      expect(diff.text, isNot(contains('+line 4')));
+      expect(
+        diff.text,
+        contains('(cut at 30 characters; the rest is not shown)'),
+      );
+      expect(diff.partlyShown, ['big.dart']);
     });
 
-    test('shows the shortest first, and names the longest past the total', () {
-      final text = describeUpdateDiff(
-        status: ' M a\n M b\n M c\n M d',
+    test('shows every file, the shortest first, and cuts the longest', () {
+      final diff = describeUpdateDiff(
+        status: ' M z\n M b\n M c\n M d',
         patches: {
-          'a': '+${'a' * 30}',
+          'z': '+${'z' * 30}',
           'b': '+${'b' * 50}',
           'c': '+ccc',
           'd': '+ddd',
         },
-        total: 20,
+        total: 40,
       );
       // Equal lengths keep git's order.
-      expect(text.indexOf('### c\n'), lessThan(text.indexOf('### d\n')));
-      expect(text.indexOf('### d\n'), lessThan(text.indexOf('### a\n')));
-      expect(text, isNot(contains('### b')));
-      expect(
-        text,
-        endsWith('(1 more changed file(s), their patches not shown: b)'),
+      final order = [
+        for (final file in ['c', 'd', 'z', 'b'])
+          diff.text.indexOf('### $file\n```diff\n+$file'),
+      ];
+      expect(order, everyElement(greaterThan(0)));
+      expect(order, [...order]..sort());
+      // 40 less the two short ones leaves 16 for each of the long ones.
+      expect(diff.text, contains('+ccc\n```\n'));
+      expect(diff.text, contains('+${'z' * 15}\n```\n(cut at 16 '));
+      expect(diff.text, contains('+${'b' * 15}\n```\n(cut at 16 '));
+      expect(diff.partlyShown, ['b', 'z']);
+    });
+
+    test('cuts nothing in an update of the usual size', () {
+      // Two large files among small ones, as in the update that had its news
+      // in the two and was shown neither.
+      final sizes = [
+        25279, 20909, 14617, 11684, 10876, 9534, //
+        for (var i = 0; i < 21; i++) 2300,
+      ];
+      final diff = describeUpdateDiff(
+        status: '',
+        patches: {
+          for (final (i, size) in sizes.indexed) 'file$i': '+${'x' * size}',
+        },
       );
+      expect(diff.partlyShown, isEmpty);
+      expect(diff.text, isNot(contains('not shown')));
+      expect('### file'.allMatches(diff.text), hasLength(sizes.length));
+    });
+  });
+
+  group('evenLimit', () {
+    test('is the longest length when all of them fit', () {
+      expect(evenLimit([3, 10, 7], 20), 10);
+      expect(evenLimit([], 20), 20);
+    });
+
+    test('gives the long ones what the short ones leave', () {
+      // A third of 30 each, and the first needs 4 of its 10.
+      expect(evenLimit([4, 40, 50], 30), 13);
+      expect(evenLimit([50, 4, 12, 40], 40), 12);
+    });
+
+    test('never lets them come to more than the total', () {
+      for (final lengths in [
+        [1, 2, 3, 1000],
+        [500, 500, 500],
+        [7],
+        [1, 1, 1, 1, 1, 90, 91],
+      ]) {
+        for (final total in [1, 10, 99, 100, 1003, 5000]) {
+          final limit = evenLimit(lengths, total);
+          final shown = lengths.fold(0, (sum, l) => sum + min(l, limit));
+          expect(shown, lessThanOrEqualTo(total), reason: '$lengths, $total');
+        }
+      }
     });
   });
 
@@ -824,10 +879,12 @@ void main() {
         write('Makefile', 'a\nb2\nc\n');
         write('docs/NEW.md', 'brand new\n');
 
-        final text = await collectUpdateDiff(
+        final diff = await collectUpdateDiff(
           workingDirectory: repo.path,
           conflicts: ['README.md'],
         );
+        final text = diff.text;
+        expect(diff.partlyShown, isEmpty);
         expect(text, contains('UU README.md'));
         expect(text, contains('?? docs/NEW.md'));
         final readme = text.indexOf('### README.md (conflicted');
@@ -878,6 +935,7 @@ void main() {
     TemplateUpdateResult result({
       List<DuplicatedText> duplicates = const [],
       String duplicatesError = '',
+      List<String> partlyShown = const [],
     }) => TemplateUpdateResult(
       fromVersion: 'v1.0.0',
       toVersion: 'v1.1.0',
@@ -886,7 +944,16 @@ void main() {
       changelogUpdated: false,
       duplicates: duplicates,
       duplicatesError: duplicatesError,
+      partlyShown: partlyShown,
     );
+
+    test('names the files the model read the beginning of', () {
+      expect(outputsFor(result()), contains('partly_shown=\n'));
+      expect(
+        outputsFor(result(partlyShown: ['a.yml', 'b.dart'])),
+        contains('partly_shown=`a.yml`, `b.dart`\n'),
+      );
+    });
 
     test('reports the duplicate keys when nothing was found', () {
       // Present on both outcomes: a key that appears only when true cannot be

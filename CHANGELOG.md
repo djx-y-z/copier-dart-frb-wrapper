@@ -1,3 +1,9 @@
+## [Unreleased]
+
+### Fixed
+
+- **The AI entry of a template update is written from all the patches** (`template/scripts/src/update_template.dart`, `template/.github/workflows/check-template-updates.yml.jinja`, `template/.claude/skills/update-template/SKILL.md`) — the model was shown the first 8 000 characters of a file's patch, the shortest patches first, and none once 80 000 characters were in. The longest patch is the largest change, so that is what it did not see: on an update whose news was in two files, the entry named the two and could not say what had changed in them. It now gets every patch, up to 200 000 characters together. Of 50 updates of one project two are larger, and there the longest patches are cut, all at the same length. The pull request names the files that were cut, and the entry no longer talks about it.
+
 ## [4.32.0] - 2026-12-28
 
 ### Added

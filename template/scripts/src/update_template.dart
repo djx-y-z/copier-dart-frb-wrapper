@@ -59,6 +59,7 @@ class TemplateUpdateResult {
     this.duplicatesError = '',
     this.changelogError = '',
     this.aiProvider = '',
+    this.partlyShown = const [],
     this.unrecordedData = const [],
   });
 
@@ -93,6 +94,11 @@ class TemplateUpdateResult {
   /// shows up only as entries that drift in style, months later.
   final String aiProvider;
 
+  /// The changed files whose patch the model read only the beginning of, see
+  /// [UpdateDiff]. What the rest changes is missing from the entry, and only
+  /// the pull request can say so: the entry is read long after it.
+  final List<String> partlyShown;
+
   /// `--data` keys `.copier-answers.yml` does not record as given, sorted:
   /// answers the next update would render without. See [unrecordedData].
   final List<String> unrecordedData;
@@ -116,6 +122,7 @@ class TemplateUpdateResult {
     'changelog_updated': changelogUpdated,
     'changelog_error': changelogError,
     'ai_provider': aiProvider,
+    'partly_shown': partlyShown,
     'unrecorded_data': unrecordedData,
   };
 }
@@ -795,6 +802,10 @@ Future<({List<DuplicatedText> found, String error})> checkDuplicatedText({
 /// Reads the template version currently recorded in `.copier-answers.yml`.
 String readRecordedTemplateVersion() => readCopierAnswers()['_commit']!;
 
+/// What the update changed in this project, as the prompt reads it, and the
+/// files whose patch it holds only the beginning of, sorted.
+typedef UpdateDiff = ({String text, List<String> partlyShown});
+
 /// What the update changed in this project, for the AI prompt: every path it
 /// touched, as `git status` gives them, then each file's patch.
 ///
@@ -806,7 +817,7 @@ String readRecordedTemplateVersion() => readCopierAnswers()['_commit']!;
 /// shown. A file copier left conflicted shows both sides between its markers,
 /// compared with `HEAD` whatever its index holds, and a file copier added
 /// shows whole. [conflicts] go first, the update's own count of them.
-Future<String> collectUpdateDiff({
+Future<UpdateDiff> collectUpdateDiff({
   String? workingDirectory,
   List<String> conflicts = const [],
 }) async {
@@ -889,17 +900,19 @@ String newFilePatch(String path, String text) => [
 ].join('\n');
 
 /// [status] and [patches] as the prompt reads them: the paths first, then each
-/// patch, the [conflicts] ahead of the rest and the rest from the shortest. A
-/// patch longer than [perFile] characters is cut at a line, and once [total]
-/// characters of patches are in, the files left are named without theirs: the
-/// longest, so that what does not fit is as few files as it can be. Pure;
-/// exposed for testing.
-String describeUpdateDiff({
+/// patch, the [conflicts] ahead of the rest and the rest from the shortest.
+///
+/// Every patch is there. Where they come to more than [total] characters, the
+/// longest are cut, at a line and all at the same length. They used to be left
+/// out instead, and the longest patch is the largest change: an adoption whose
+/// news was in two files got an entry that named the two and said nothing of
+/// what changed in them. Of 50 adoptions of one project, all but two fit whole
+/// into the default. Pure; exposed for testing.
+UpdateDiff describeUpdateDiff({
   required String status,
   required Map<String, String> patches,
   List<String> conflicts = const [],
-  int perFile = 8000,
-  int total = 80000,
+  int total = 200000,
 }) {
   final buffer = StringBuffer()
     ..writeln('Paths the update touched (`git status --porcelain`):')
@@ -916,21 +929,16 @@ String describeUpdateDiff({
         return shorter != 0 ? shorter : paths.indexOf(a) - paths.indexOf(b);
       });
   final order = [...conflicts.where(patches.containsKey), ...rest];
-  var used = 0;
-  final notShown = <String>[];
+  final limit = evenLimit([for (final p in patches.values) p.length], total);
+  final partlyShown = <String>[];
   for (final path in order) {
-    if (used >= total) {
-      notShown.add(path);
-      continue;
-    }
     var body = patches[path]!;
-    var cut = false;
-    if (body.length > perFile) {
-      final at = body.lastIndexOf('\n', perFile);
-      body = body.substring(0, at > 0 ? at : perFile);
-      cut = true;
+    final cut = body.length > limit;
+    if (cut) {
+      final at = body.lastIndexOf('\n', limit);
+      body = body.substring(0, at > 0 ? at : limit);
+      partlyShown.add(path);
     }
-    used += body.length;
     buffer
       ..writeln()
       ..writeln(
@@ -941,18 +949,28 @@ String describeUpdateDiff({
       ..writeln(body)
       ..writeln('```');
     if (cut) {
-      buffer.writeln('(cut at $perFile characters; the rest is not shown)');
+      buffer.writeln('(cut at $limit characters; the rest is not shown)');
     }
   }
-  if (notShown.isNotEmpty) {
-    buffer
-      ..writeln()
-      ..writeln(
-        '(${notShown.length} more changed file(s), their patches not shown: '
-        '${notShown.join(', ')})',
-      );
+  return (
+    text: buffer.toString().trimRight(),
+    partlyShown: partlyShown..sort(),
+  );
+}
+
+/// The length to cut texts of these [lengths] at, so that together they come to
+/// no more than [total]: whatever the short ones leave of their equal share
+/// goes to the long ones. The longest of [lengths] when all of them fit. Pure;
+/// exposed for testing.
+int evenLimit(List<int> lengths, int total) {
+  final sorted = [...lengths]..sort();
+  var left = total;
+  for (final (i, length) in sorted.indexed) {
+    final share = left ~/ (sorted.length - i);
+    if (length > share) return share;
+    left -= length;
   }
-  return buffer.toString().trimRight();
+  return sorted.lastOrNull ?? total;
 }
 
 /// Inserts [entry] under `### For Contributors` → `#### Changed` in
@@ -1227,8 +1245,9 @@ list item to file under "### For Contributors" → "#### Changed".
    already here. A change a patch shows is described from the patch, whether
    the template's changelog mentions it or not. Claiming what did not land here
    is the single most common failure of this step.
-4. A file whose patch is cut short or not shown is described only as far as
-   its patch goes, or named as changed and no more.
+4. A file whose patch is cut short is described only as far as its patch goes.
+   Leave out that it was cut: the reader of the entry has nothing of what you
+   were given, and the pull request names those files.
 5. A file marked conflicted holds both sides between copier's markers: this
    project's lines between "<<<<<<< before updating" and "=======", the
    template's between "=======" and ">>>>>>> after updating". Neither side is
@@ -1353,6 +1372,7 @@ Future<TemplateUpdateResult> applyTemplateUpdate({
   var changelogUpdated = false;
   var changelogError = '';
   var aiProvider = '';
+  var partlyShown = const <String>[];
 
   if (skipChangelog) {
     changelogError = 'skipped by request';
@@ -1379,11 +1399,12 @@ Future<TemplateUpdateResult> applyTemplateUpdate({
         toVersion: toVersion,
         templateRepo: templateRepo,
         templateChangelog: templateChangelog,
-        updateDiff: updateDiff,
+        updateDiff: updateDiff.text,
         currentChangelog: currentChangelog,
         models: models,
       );
       aiProvider = generated.model.id;
+      partlyShown = updateDiff.partlyShown;
 
       changelogFile.writeAsStringSync(
         insertContributorChangelogEntry(
@@ -1409,6 +1430,7 @@ Future<TemplateUpdateResult> applyTemplateUpdate({
     changelogUpdated: changelogUpdated,
     changelogError: changelogError,
     aiProvider: aiProvider,
+    partlyShown: partlyShown,
     unrecordedData: unrecorded,
   );
 }
@@ -1432,7 +1454,10 @@ void writeUpdateGitHubOutputs({
     )
     ..writeln('changelog_updated=${result.changelogUpdated}')
     ..writeln('changelog_error=${result.changelogError.replaceAll('\n', ' ')}')
-    ..writeln('ai_provider=${result.aiProvider}');
+    ..writeln('ai_provider=${result.aiProvider}')
+    ..writeln(
+      'partly_shown=${result.partlyShown.map((p) => '`$p`').join(', ')}',
+    );
 
   if (result.conflicts.isEmpty) {
     buffer.writeln('conflict_files=');
@@ -1497,6 +1522,12 @@ void printUpdateSummary({required TemplateUpdateResult result}) {
   );
   if (result.aiProvider.isNotEmpty) {
     print('  Written by:      ${result.aiProvider}');
+  }
+  if (result.partlyShown.isNotEmpty) {
+    print('  From the beginning only of:');
+    for (final path in result.partlyShown) {
+      print('                     $path');
+    }
   }
   print('');
 }
