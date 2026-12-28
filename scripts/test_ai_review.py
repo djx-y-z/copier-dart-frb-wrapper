@@ -1,26 +1,18 @@
-"""The steps of `ai-review.yml` around the agent, run as bash gets them, with a stand-in for `gh`.
+"""The steps of `ai-review.yml` around the agent, run as bash gets them.
 
 The agent cannot be run here. What surrounds it can: the steps that decide what
 it is shown of an upstream update, and the ones that tell a reader what it
 looked at. A mistake in the first is a review of claims nobody could check, and
 in the second a "No findings" that reads as though somebody had.
-
-The stand-in answers as GitHub does and applies the scripts' own `--jq` filters
-with `jq`, which GitHub's runners have.
 """
 
 import json
-import os
-import pathlib
 import re
-import shutil
 import subprocess
-import sys
-import tempfile
 import unittest
 
-ROOT = pathlib.Path(__file__).resolve().parent.parent
-WORKFLOWS = ROOT / "template/.github/workflows"
+from workflow_steps import ROOT, WORKFLOWS, StepCase, script
+
 REVIEW = WORKFLOWS / "ai-review.yml"
 UPDATE = WORKFLOWS / "check-{{ package_name }}-updates.yml.jinja"
 WRITER = ROOT / "template/scripts/update_evidence.dart"
@@ -31,51 +23,6 @@ PREPARE = "Prepare the evidence"
 COLLECT = "Collect the findings (OpenCode)"
 SAY = "Say what became of the update's evidence"
 COMPOSE = "Compose the comment"
-
-FAKE_GH = """#!/usr/bin/env python3
-import json, os, pathlib, shutil, subprocess, sys
-here, args = pathlib.Path(os.environ["FAKE_GH"]), sys.argv[1:]
-def option(name):
-    return args[args.index(name) + 1] if name in args else None
-def answer(body):
-    if option("--jq"):
-        done = subprocess.run(["jq", "-r", option("--jq")], input=json.dumps(body), text=True)
-        sys.exit(done.returncode)
-    print(body if isinstance(body, str) else json.dumps(body))
-    sys.exit()
-answers = json.loads((here / "answers.json").read_text())
-if args[:2] == ["run", "download"]:
-    source = here / "artifact"
-    if not source.exists():
-        sys.exit("no valid artifacts found to download")
-    assert option("--name") == "update-evidence", args
-    shutil.copytree(source, option("--dir"))
-    with (here / "downloads").open("a") as f:
-        f.write(args[2] + "\\n")
-    sys.exit()
-if args[:2] == ["pr", "view"]:
-    if answers["pr"] is None:
-        sys.exit("gh: HTTP 502")
-    answer({name: answers["pr"][name] for name in option("--json").split(",")})
-assert args[0] == "api", args
-if answers["api"].get(args[1]) is None:
-    print("gh: Not Found (HTTP 404): " + args[1], file=sys.stderr)
-    sys.exit(1)
-answer(answers["api"][args[1]])
-"""
-
-
-def script(name, workflow=REVIEW):
-    """The `run:` block of the step called [name]."""
-    text = workflow.read_text(encoding="utf-8")
-    parts = text.split(f"      - name: {name}\n")
-    assert len(parts) == 2, f"one step is called {name!r}, found {len(parts) - 1}"
-    lines = []
-    for line in parts[1].split("        run: |\n", 1)[1].splitlines():
-        if line.strip() and not line.startswith(" " * 10):
-            break
-        lines.append(line[10:])
-    return "\n".join(lines) + "\n"
 
 
 def sentence(run_id):
@@ -116,46 +63,9 @@ COMPARE = "repos/owner/project/compare/b...h"
 RELEASED = "repos/owner/project/contents/rust/Cargo.lock?ref=v1.2.0"
 
 
-@unittest.skipIf(
-    shutil.which("jq") is None and not os.environ.get("CI"), "needs jq, as gh has one"
-)
-class Steps(unittest.TestCase):
-    def setUp(self):
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        self.here = pathlib.Path(tmp.name)
-        for name in ("bin", "temp", "tree"):
-            (self.here / name).mkdir()
-        gh = self.here / "bin/gh"
-        gh.write_text(FAKE_GH.replace("/usr/bin/env python3", sys.executable))
-        gh.chmod(0o755)
-        self.temp, self.tree = self.here / "temp", self.here / "tree"
-        self.output = self.here / "output"
+class Fetch(StepCase):
+    workflow = REVIEW
 
-    def run_step(self, name, answers=None, **env):
-        """Runs one step in the checkout; its exit code, log and outputs."""
-        (self.here / "answers.json").write_text(json.dumps(answers or {"pr": None, "api": {}}))
-        self.output.write_text("")
-        done = subprocess.run(
-            ["bash", "-e", "-c", script(name)],
-            capture_output=True,
-            text=True,
-            cwd=self.tree,
-            env={
-                "PATH": f"{self.here / 'bin'}:{os.environ['PATH']}",
-                "FAKE_GH": str(self.here),
-                "RUNNER_TEMP": str(self.temp),
-                "GITHUB_OUTPUT": str(self.output),
-                "GH_REPO": "owner/project",
-                "PR": "5",
-                **env,
-            },
-        )
-        written = [line.split("=", 1) for line in self.output.read_text().splitlines()]
-        return done.returncode, done.stdout + done.stderr, dict(written)
-
-
-class Fetch(Steps):
     """What `config` makes of the link in the description of a bot's pull request."""
 
     def fetch(self, body=None, branch="update-library-v1.1.0", run=UPDATE_RUN, files=None, pr=True):
@@ -249,7 +159,9 @@ class Fetch(Steps):
         self.assertEqual(self.output.read_text().splitlines()[0], "state=unavailable")
 
 
-class Prepare(Steps):
+class Prepare(StepCase):
+    workflow = REVIEW
+
     """What the reviewer is told, in `pr-context.md`."""
 
     DIFF = (
@@ -335,7 +247,7 @@ class Prepare(Steps):
 
     def test_each_file_the_text_points_at_is_one_the_script_writes(self):
         written = WRITER.read_text(encoding="utf-8")
-        section = script(PREPARE).split("Open the file that settles it:")[1].split("The files:")[0]
+        section = script(PREPARE, REVIEW).split("Open the file that settles it:")[1].split("The files:")[0]
         named = re.findall(r"\\`([a-z-]+(?:\.md|\.json|/))\\`", section)
         self.assertGreaterEqual(len(named), 6, named)
         for name in named:
@@ -414,7 +326,9 @@ class Prepare(Steps):
         self.assertNotIn("THE TITLE", text)
 
 
-class Said(Steps):
+class Said(StepCase):
+    workflow = REVIEW
+
     """What a reader is told the reviewer looked at."""
 
     FILES = ("README.md", "lockfile.md", "other-git-deps/ratchet.md", "upstream-patches.md")
