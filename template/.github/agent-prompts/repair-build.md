@@ -424,9 +424,12 @@ being inconclusive, or the change needing a judgement that is not yours to make.
 `surface` is either `unchanged` or `widened`, and it answers exactly the question
 in "When the repair would widen this package's own API": did the public Dart API
 of this package gain, lose or change a required parameter? Answer for the
-package's own surface, not for upstream's. The workflow checks this against the
-generated bindings itself and reports any disagreement, so an honest `widened`
-costs you nothing and a hopeful `unchanged` is simply noticed.
+package's own surface, not for upstream's. The workflow measures one half of it
+by itself, any change under `lib/src/rust/api/` that is not a comment, and
+reports a disagreement, so an honest `widened` costs you nothing and a hopeful
+`unchanged` is simply noticed. The other half is the Dart written by hand, which
+it cannot measure: a parameter that appeared only there is known from your
+`widened` alone, so name it in `notes`.
 
 `sources` is required whenever you supplied a value for a parameter that did not
 exist before, and empty otherwise. `rejected` may be empty only if you genuinely

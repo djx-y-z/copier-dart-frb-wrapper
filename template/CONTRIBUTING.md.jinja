@@ -457,8 +457,9 @@ decision, and choosing the version number at release time. Nothing it writes
 sets a version.
 
 Whether the API moved is **measured** from the generated bindings rather than
-taken from the agent's own account of it; a disagreement between the two is
-reported on the pull request rather than resolved quietly.
+taken from the agent's own account of it. The bindings are only half of the API,
+though, so where the two disagree the pull request says so and waits for a
+person.
 
 Four labels carry state here, and one of them is a contract:
 
@@ -467,7 +468,7 @@ Four labels carry state here, and one of them is a contract:
 | `codegen-failed` | the bindings do not correspond to this branch's pin. A required check refuses the pull request while it is present, and this workflow is the only thing that removes it. |
 | `compile-failed` | the update workflow's `make rust-check` failed against the new pin before the pull request opened. Older update pull requests stay open while it stands; an agent's commit removes it. |
 | `agent-repaired` | an agent has committed to this branch. |
-| `needs-decision` | the repair widened the public API. Waiting on a person, not on more work. |
+| `needs-decision` | the repair widened the public API, by the bindings or by its own account. Waiting on a person, not on more work. |
 
 `agent-repaired` exists because of something that is not obvious: the repair
 commits with the App token, so its commits are authored by the same bot as the

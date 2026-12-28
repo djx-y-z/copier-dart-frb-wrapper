@@ -48,6 +48,9 @@ if args[:2] == ["pr", "close"]:
     with (here / "closed").open("a") as f:
         f.write(json.dumps([int(args[2]), option("--comment")]) + "\\n")
     sys.exit()
+if args[:2] == ["pr", "edit"]:
+    (here / "edited").write_text(json.dumps(args[3:]))
+    sys.exit()
 if args[:2] == ["pr", "view"]:
     pr = answers.get("pr") or {str(p["number"]): p for p in answers.get("prs", [])}.get(args[2])
     if pr is None:

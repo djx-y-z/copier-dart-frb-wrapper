@@ -20,6 +20,8 @@
 
 - **The agents' prompts say what the checks really cover** (`template/.github/agent-prompts/pr-review.md`, `template/.github/agent-prompts/repair-build.md`) — the reviewer was told that clippy runs on four platforms, and it runs on Linux, so Rust behind another platform's `cfg` passes no lint. The repair was told that two checks are missing from its own list. There are more, among them compiling for Android and iOS, the oldest supported Rust and the fuzz targets. It also did not know that a search from the repository root skips `.agent-scratch/`, where the upstream source lies.
 
+- **A repair that widens the hand-written API waits for a person** (`template/.github/workflows/repair-build.yml.jinja`, `template/.github/agent-prompts/repair-build.md`, `template/CONTRIBUTING.md.jinja`, `scripts/test_repair_build.py`) — the workflow measures whether the public API moved, but only in the generated bindings, and set the `needs-decision` label by that alone. Where the agent reported a new parameter in the Dart written by hand, the pull request got a remark and no label. The agent's word now sets it too. And the run's summary no longer says that the agent disagreed when it did not: it said so every time.
+
 ## [4.31.0] - 2026-12-28
 
 ### Added
