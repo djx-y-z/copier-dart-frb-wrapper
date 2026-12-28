@@ -39,6 +39,7 @@ import 'dart:io';
 import 'ai_client.dart';
 import 'check_template_updates.dart';
 import 'common.dart';
+import 'release.dart' show frbTreeExcluded;
 import 'update_changelog.dart' show precedesChanged;
 
 /// Marker copier writes at the start of the "before" side of a conflict.
@@ -62,6 +63,7 @@ class TemplateUpdateResult {
     this.changelogError = '',
     this.aiProvider = '',
     this.partlyShown = const [],
+    this.shippedPaths = const [],
     this.unrecordedData = const [],
   });
 
@@ -105,6 +107,10 @@ class TemplateUpdateResult {
   /// the pull request can say so: the entry is read long after it.
   final List<String> partlyShown;
 
+  /// The changed files the package ships, see [pathsThatShip]: what to look at
+  /// first for whether the entry belongs under `### For Users`.
+  final List<String> shippedPaths;
+
   /// `--data` keys `.copier-answers.yml` does not record as given, sorted:
   /// answers the next update would render without. See [unrecordedData].
   final List<String> unrecordedData;
@@ -130,6 +136,7 @@ class TemplateUpdateResult {
     'changelog_error': changelogError,
     'ai_provider': aiProvider,
     'partly_shown': partlyShown,
+    'shipped_paths': shippedPaths,
     'unrecorded_data': unrecordedData,
   };
 }
@@ -632,6 +639,39 @@ Future<List<String>> modifiedPaths({String? workingDirectory}) async {
       .toList()
     ..sort();
 }
+
+/// Every path the update changed, added or deleted, sorted.
+Future<List<String>> changedPaths({String? workingDirectory}) async {
+  final status = await Process.run('git', [
+    'status',
+    '--porcelain',
+    '--untracked-files=all',
+    '--no-renames',
+    '-z',
+  ], workingDirectory: workingDirectory ?? getPackageDir().path);
+  if (status.exitCode != 0) {
+    throw Exception('git status failed: ${(status.stderr as String).trim()}');
+  }
+  return [
+    for (final entry in (status.stdout as String).split('\x00'))
+      if (entry.length > 3) entry.substring(3),
+  ]..sort();
+}
+
+/// Those of [paths] that the package ships and an app is built from: the
+/// library and its hook, `pubspec.yaml`, and the sources of the native binary.
+/// How that binary is built, in the `Makefile` and the release's workflow, can
+/// reach a user as well and is not among them: most changes there do not, and
+/// the path does not tell which. Pure; exposed for testing.
+List<String> pathsThatShip(Iterable<String> paths) => [
+  for (final path in paths)
+    if (path == 'pubspec.yaml' ||
+        path.startsWith('lib/') ||
+        path.startsWith('hook/') ||
+        path.startsWith('rust/') &&
+            !frbTreeExcluded.any((e) => path == e || path.startsWith('$e/')))
+      path,
+];
 
 /// Checks each of [paths] for text the update put in twice — see
 /// [findDuplicatedLines]. [renderDirectory] holds a fresh render of the
@@ -1435,6 +1475,10 @@ Future<TemplateUpdateResult> applyTemplateUpdate({
     workingDirectory: packageDir,
   );
 
+  final shippedPaths = pathsThatShip(
+    await changedPaths(workingDirectory: packageDir),
+  );
+
   final recorded = readRecordedTemplateVersion();
   final commitLanded = recorded == toVersion;
   if (!commitLanded) {
@@ -1509,6 +1553,7 @@ Future<TemplateUpdateResult> applyTemplateUpdate({
     changelogError: changelogError,
     aiProvider: aiProvider,
     partlyShown: partlyShown,
+    shippedPaths: shippedPaths,
     unrecordedData: unrecorded,
   );
 }
@@ -1533,9 +1578,8 @@ void writeUpdateGitHubOutputs({
     ..writeln('changelog_updated=${result.changelogUpdated}')
     ..writeln('changelog_error=${result.changelogError.replaceAll('\n', ' ')}')
     ..writeln('ai_provider=${result.aiProvider}')
-    ..writeln(
-      'partly_shown=${result.partlyShown.map((p) => '`$p`').join(', ')}',
-    );
+    ..writeln('partly_shown=${_asCode(result.partlyShown)}')
+    ..writeln('shipped_paths=${_asCode(result.shippedPaths)}');
 
   if (result.conflicts.isEmpty) {
     buffer.writeln('conflict_files=');
@@ -1573,6 +1617,9 @@ void writeUpdateGitHubOutputs({
 
   File(outputPath).writeAsStringSync(buffer.toString(), mode: FileMode.append);
 }
+
+/// [paths] as one line of code spans.
+String _asCode(List<String> paths) => paths.map((p) => '`$p`').join(', ');
 
 /// Prints a human-readable summary of the update.
 void printUpdateSummary({required TemplateUpdateResult result}) {
@@ -1620,6 +1667,12 @@ void printUpdateSummary({required TemplateUpdateResult result}) {
   if (result.partlyShown.isNotEmpty) {
     print('  From the beginning only of:');
     for (final path in result.partlyShown) {
+      print('                     $path');
+    }
+  }
+  if (result.shippedPaths.isNotEmpty) {
+    print('  Changed in what the package ships:');
+    for (final path in result.shippedPaths) {
       print('                     $path');
     }
   }

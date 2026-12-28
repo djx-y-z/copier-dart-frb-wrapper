@@ -6,6 +6,7 @@ The steps are run as bash gets them, with a stand-in for `gh`.
 """
 
 import json
+import re
 import unittest
 
 from workflow_steps import WORKFLOWS, StepCase
@@ -192,6 +193,16 @@ class Template(Both, StepCase):
     prefix, key = "update-template-", "_commit"
     closing = "Close superseded template update pull requests"
     opening = ("Create Pull Request", "Verify a PR was opened")
+
+    def test_the_pull_request_reads_only_what_the_script_writes(self):
+        # A name one letter off reads as an empty string, and an empty list says
+        # something there: that nothing the package ships has changed.
+        script = WORKFLOWS.parents[1] / "scripts/src/update_template.dart"
+        written = re.findall(r"writeln\(\s*'(\w+)(?:=|<<)", script.read_text(encoding="utf-8"))
+        text = self.workflow.read_text(encoding="utf-8")
+        read = set(re.findall(r"steps\.update\.outputs\.(\w+)", text))
+        self.assertIn("shipped_paths", read)
+        self.assertEqual(read - set(written), set())
 
 
 class Upstream(Both, StepCase):

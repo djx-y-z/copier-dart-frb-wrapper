@@ -716,6 +716,32 @@ void main() {
     });
   });
 
+  test('pathsThatShip leaves out what no app is built from', () {
+    const ship = [
+      'hook/build.dart',
+      'lib/a.dart',
+      'pubspec.yaml',
+      'rust/.cargo/config.toml',
+      'rust/Cargo.lock',
+      'rust/fuzzy.rs',
+      'rust/src/api/keys.rs',
+    ];
+    expect(
+      pathsThatShip([
+        '.github/workflows/test.yml',
+        'CHANGELOG.md',
+        'README.md',
+        'example/pubspec.yaml',
+        'library.md',
+        'rust/deny.toml',
+        'rust/fuzz/Cargo.toml',
+        'scripts/src/lib/a.dart',
+        ...ship,
+      ]),
+      ship,
+    );
+  });
+
   group('describeUpdateDiff', () {
     test('the paths, then each patch, the conflicted ones first', () {
       final text = describeUpdateDiff(
@@ -891,6 +917,16 @@ void main() {
 
     tearDown(() => repo.deleteSync(recursive: true));
 
+    // Git names the files it does not know yet last.
+    test('changedPaths has a deleted file, and a name with a space', () async {
+      File('${repo.path}/README.md').deleteSync();
+      write('A new one.md', 'new\n');
+      expect(await changedPaths(workingDirectory: repo.path), [
+        'A new one.md',
+        'README.md',
+      ]);
+    });
+
     test(
       'a change, both sides of a conflict and an added file whole',
       () async {
@@ -913,6 +949,11 @@ void main() {
         );
         final text = diff.text;
         expect(diff.partlyShown, isEmpty);
+        expect(await changedPaths(workingDirectory: repo.path), [
+          'Makefile',
+          'README.md',
+          'docs/NEW.md',
+        ]);
         expect(text, contains('UU README.md'));
         expect(text, contains('?? docs/NEW.md'));
         final readme = text.indexOf('### README.md (conflicted');
@@ -1054,6 +1095,7 @@ void main() {
       List<String> partlyShown = const [],
       List<String> conflicts = const [],
       Map<String, String> conflictNotes = const {},
+      List<String> shippedPaths = const [],
     }) => TemplateUpdateResult(
       fromVersion: 'v1.0.0',
       toVersion: 'v1.1.0',
@@ -1065,6 +1107,7 @@ void main() {
       duplicates: duplicates,
       duplicatesError: duplicatesError,
       partlyShown: partlyShown,
+      shippedPaths: shippedPaths,
     );
 
     test('lists the conflicted files, with what the template offers', () {
@@ -1101,6 +1144,26 @@ void main() {
         outputsFor(result(partlyShown: ['a.yml', 'b.dart'])),
         contains('partly_shown=`a.yml`, `b.dart`\n'),
       );
+    });
+
+    test('names the changed files the package ships', () {
+      expect(outputsFor(result()), contains('shipped_paths=\n'));
+      expect(
+        outputsFor(result(shippedPaths: ['lib/a.dart', 'pubspec.yaml'])),
+        contains('shipped_paths=`lib/a.dart`, `pubspec.yaml`\n'),
+      );
+    });
+
+    test('the JSON holds the same', () {
+      final json = result(
+        partlyShown: ['a.yml'],
+        conflicts: ['Makefile'],
+        conflictNotes: {'Makefile': 'pins a tool'},
+        shippedPaths: ['lib/a.dart'],
+      ).toJson();
+      expect(json['partly_shown'], ['a.yml']);
+      expect(json['conflict_notes'], {'Makefile': 'pins a tool'});
+      expect(json['shipped_paths'], ['lib/a.dart']);
     });
 
     test('reports the duplicate keys when nothing was found', () {

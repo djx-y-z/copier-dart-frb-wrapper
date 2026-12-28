@@ -1,5 +1,9 @@
 ## [Unreleased]
 
+### Added
+
+- **The pull request of a template update names the changed files the package ships** (`template/scripts/src/update_template.dart`, `template/.github/workflows/check-template-updates.yml.jinja`, `template/.claude/skills/update-template/SKILL.md`, `scripts/test_update_pull_requests.py`) — whether the entry belongs under `### For Users` is for a person to say, and they had to find these files among all the others. It lists what changed in `lib/`, `hook/`, `pubspec.yaml` and the sources of the native binary, or says that nothing did. How that binary is built, in the `Makefile` or a workflow, can reach users too; most changes there do not, so the pull request says that they are not counted.
+
 ### Changed
 
 - **What a template update left conflicted is described in its pull request, not in the CHANGELOG entry** (`template/scripts/src/update_template.dart`, `template/.github/workflows/check-template-updates.yml.jinja`, `template/.claude/skills/update-template/SKILL.md`) — the entry said of each conflicted file what the template offered and that a person had to decide. That is true until the conflicts are settled, and the entry is read after that, so those lines had to be taken out by hand. The model now writes them into a field of their own, and the pull request shows each after the path of its file. The entry says nothing about what the conflicts left open: whoever settles them adds what was adopted, and the pull request asks for it.

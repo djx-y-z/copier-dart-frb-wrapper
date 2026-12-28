@@ -46,11 +46,14 @@ It states, up front:
 
 The entry is filed under `### For Contributors` → `#### Changed`, where every
 prior adoption lives. **Move it to `### For Users`** if the release changes what
-the published package does at build or run time — that call is yours, and the
-entry is written only from the diff that actually landed. It says nothing of what
-a conflict left open. Where the patches were too long to show the model whole, the
-PR names the ones it read only the beginning of, and what the rest of them changes
-is yours to add.
+the published package does at build or run time — that call is yours, and the PR
+names the changed files the package ships. A change to how the native binary is
+built, in the `Makefile` or a workflow, can reach users too and is not among them.
+
+The entry is written only from the diff that actually landed, and says nothing of
+what a conflict left open. Where the patches were too long to show the model
+whole, the PR names the ones it read only the beginning of, and what the rest of
+them changes is yours to add.
 
 Read the diff itself, not just the summary: a template release describes changes
 for every project generated from it, and parts of it arrive here as a no-op.
