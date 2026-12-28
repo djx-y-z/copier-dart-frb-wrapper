@@ -39,6 +39,7 @@ import 'dart:io';
 import 'ai_client.dart';
 import 'check_template_updates.dart';
 import 'common.dart';
+import 'update_changelog.dart' show precedesChanged;
 
 /// Marker copier writes at the start of the "before" side of a conflict.
 ///
@@ -990,9 +991,9 @@ int evenLimit(List<int> lengths, int total) {
 /// the pull request body asks for exactly that — rather than something guessed
 /// here from release notes.
 ///
-/// A missing subsection is appended to the end of its block rather than sorted
-/// into place. `#### Changed` is last in the For Contributors blocks this
-/// project writes, and appending cannot reorder anything that already exists.
+/// A missing `#### Changed` goes where the order of the subsections puts it,
+/// ahead of `#### Fixed` for one, as the upstream update files its own: see
+/// [precedesChanged]. Nothing that is there already is moved.
 String insertContributorChangelogEntry({
   required String currentChangelog,
   required String entry,
@@ -1063,7 +1064,13 @@ String insertContributorChangelogEntry({
   );
 
   if (changedIdx == -1) {
-    final at = _trimmedEnd(lines, contributorsEnd);
+    final next = _indexIn(
+      lines,
+      contributorsIdx + 1,
+      contributorsEnd,
+      (l) => l.startsWith('#### ') && !precedesChanged(l),
+    );
+    final at = _trimmedEnd(lines, next == -1 ? contributorsEnd : next);
     return (List<String>.from(
       lines,
     )..insertAll(at, ['', '#### Changed', '', item])).join('\n');
@@ -1552,7 +1559,7 @@ void writeUpdateGitHubOutputs({
           '`${result.aiProvider}`. The CHANGELOG entry leaves it out.',
         );
     }
-    buffer..writeln('CONFLICTS_EOF');
+    buffer.writeln('CONFLICTS_EOF');
   }
 
   if (result.duplicates.isEmpty) {

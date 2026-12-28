@@ -238,11 +238,15 @@ void main() {
       expect(result, contains('#### Changed\n\n$entry\n\n## [2.0.0]'));
     });
 
-    test('creates a missing Changed subsection inside For Contributors', () {
+    test('creates a missing Changed where the order puts it', () {
       final result = insertContributorChangelogEntry(
         currentChangelog: changelog(
           unreleasedBody: '''
 ### For Contributors
+
+#### Added
+
+- **A tool** — stays.
 
 #### Fixed
 
@@ -252,16 +256,40 @@ void main() {
         ),
         entry: entry,
       );
-
-      expect(result, contains('#### Changed'));
       expect(
-        lineOf(result, entry),
-        greaterThan(lineOf(result, '#### Changed')),
+        result,
+        contains(
+          '- **A tool** — stays.\n\n#### Changed\n\n$entry\n\n'
+          '#### Fixed\n\n- **A fix** — stays.\n',
+        ),
       );
-      // Appended after the existing subsection rather than reordering it.
+    });
+
+    test('creates a missing Changed last where nothing follows it', () {
+      final result = insertContributorChangelogEntry(
+        currentChangelog: changelog(
+          unreleasedBody: '''
+### For Contributors
+
+#### Added
+
+- **A tool** — stays.
+
+#### Changed (Breaking)
+
+- **A script is gone** — stays.
+
+''',
+        ),
+        entry: entry,
+      );
+      expect(
+        result,
+        contains('- **A script is gone** — stays.\n\n#### Changed\n\n$entry\n'),
+      );
       expect(
         lineOf(result, entry),
-        greaterThan(lineOf(result, '- **A fix** — stays.')),
+        lessThan(lineOf(result, '## [2.0.0] - 2026-07-30')),
       );
     });
 

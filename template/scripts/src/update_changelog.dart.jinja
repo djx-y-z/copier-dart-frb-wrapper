@@ -3378,11 +3378,12 @@ String _insertIntoUnreleased(
   return result.join('\n');
 }
 
-/// Whether `line` is a `### For Users` subsection that precedes `#### Changed`
-/// in the order `CLAUDE.md` documents (Highlights → Added → Changed (Breaking)
-/// → Changed → Security → Fixed → Documentation).
+/// Whether `line` is a subsection that precedes `#### Changed` in the order
+/// `CLAUDE.md` documents (Highlights → Added → Changed (Breaking) → Changed →
+/// Security → Fixed → Documentation).
 ///
-/// Used to decide what may anchor a created `#### Changed`. Keep it in step
+/// Used to decide what may anchor a created `#### Changed`, for the entry of an
+/// upstream update and for that of a template adoption. Keep it in step
 /// with that order: a subsection added before `#### Changed` and not listed
 /// here silently files new entries above it.
 bool precedesChanged(String line) =>
