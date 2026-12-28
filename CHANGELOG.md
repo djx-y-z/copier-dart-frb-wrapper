@@ -1,3 +1,13 @@
+## [Unreleased]
+
+### Changed
+
+- **The AI review of an upstream update gets what the update's entry was written from** (`template/.github/workflows/ai-review.yml`, `template/.github/agent-prompts/pr-review.md`, `template/CONTRIBUTING.md.jinja`, `scripts/test_ai_review.py`) — a pull request shows a whole upstream update as a version string, so the reviewer could check nothing its CHANGELOG entry said about upstream. On a real one, whose news was in another repository's dependency, it answered "No findings" and did not say that it had checked none of it. The workflow now fetches the `update-evidence` artifact of the run that opened the pull request and gives the reviewer the upstream patches, the range of every other git dependency that moved, the lockfile diff and the release notes. The run has to be this repository's own, on the default branch, of `check-*-updates.yml`, and about the version the branch is named after. The comment and the job summary say which of these files the reviewer opened, read off its transcript, or why it had none; the reviewer names in its notes each claim it could not check. The fetch needs `actions: read`, which only the `config` job has: it runs no agent and holds no secret.
+
+### Fixed
+
+- **The AI review no longer reports crates that an earlier pull request moved** (`template/.github/workflows/ai-review.yml`, `template/.github/agent-prompts/pr-review.md`, `scripts/test_ai_review.py`) — it held an entry against the diff of its own pull request, while `[Unreleased]` speaks for everything since the last release: an entry that rightly named three crates from an already merged update was reported as wrong. For a pull request that touches the CHANGELOG the reviewer now gets how `rust/Cargo.lock` moved since the last release, and holds claims about moved crates against that. Every other claim is still held against the diff, a template update's entry included.
+
 ## [4.31.0] - 2026-12-28
 
 ### Added
