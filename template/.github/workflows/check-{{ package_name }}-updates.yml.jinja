@@ -240,9 +240,10 @@ jobs:
 
       # What the update changed, written down for the reviewer of this pull
       # request: the release notes, the upstream range with the patches to the
-      # crates this package builds, the lockfile diff, and the range of every
-      # git dependency from another repository that moved — the one nothing
-      # else fetches. The build repair writes the same, with the same target,
+      # crates this package builds, the lockfile diff, the range of every git
+      # dependency from another repository that moved — the one nothing else
+      # fetches — and what the registry crates that moved say in their own
+      # changelogs. The build repair writes the same, with the same target,
       # for its agent. Into the runner's temp directory, never the checkout:
       # the pull request step commits untracked files. Evidence, not a gate,
       # and not gated on the lock either: the index says what is missing.
@@ -444,7 +445,7 @@ jobs:
 {%- endif %}
             ${{"{{"}} steps.msrv.outputs.msrv_moved == 'true' && format('- **Minimum Rust version** — raised from {0} to {1} in `rust/Cargo.toml`, the `rust_version` answer and the docs that state it: the highest floor a crate of the new graph declares', steps.msrv.outputs.msrv_from, steps.msrv.outputs.msrv_to) || '' {{"}}"}}
 
-            ${{"{{"}} steps.evidence-upload.outcome == 'success' && format('**Evidence**: the `update-evidence` artifact of [this run]({0}/{1}/actions/runs/{2}) holds the release notes, the upstream range with its patches to the crates this package builds, the lockfile diff, and the range of every other git dependency that moved.', github.server_url, github.repository, github.run_id) || '' {{"}}"}}
+            ${{"{{"}} steps.evidence-upload.outcome == 'success' && format('**Evidence**: the `update-evidence` artifact of [this run]({0}/{1}/actions/runs/{2}) holds the release notes, the upstream range with its patches to the crates this package builds, the lockfile diff, the range of every other git dependency that moved, and what the registry crates that moved say in their own changelogs.', github.server_url, github.repository, github.run_id) || '' {{"}}"}}
 
             ### Merge without review?
 

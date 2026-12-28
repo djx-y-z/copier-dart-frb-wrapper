@@ -270,9 +270,10 @@ The CI automatically checks for new {{ native_library_name }} releases daily and
   `rust_version` answer and the docs, and saying so in the entry
 - Attaching what upstream changed to the run, as the `update-evidence`
   artifact the PR links: the release notes, the range with its patches to the
-  crates this package builds, the lockfile diff, and the range of every git
+  crates this package builds, the lockfile diff, the range of every git
   dependency from another repository that moved — which the upstream diff
-  shows only as a version. `make update-evidence ARGS="--out <dir>"` writes the
+  shows only as a version — and what the registry crates that moved and ship
+  say in their own changelogs. `make update-evidence ARGS="--out <dir>"` writes the
   same locally. The build repair gives it to its agent, and the review of the
   PR to its own, whose comment says which of these files it opened
 - Generating an AI-written CHANGELOG entry, when `AI_MODELS` names a model that

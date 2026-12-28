@@ -736,6 +736,9 @@ jobs:
               echo "  \`other-git-deps/\`, one file for each; the upstream diff has"
               echo "  only its version number"
               echo "- which crates moved, and between which versions: \`lockfile.md\`"
+              echo "- what changed in a registry crate that moved: \`crate-changelogs.md\`,"
+              echo "  in the crate's own words. An entry may report it as that and as"
+              echo "  no more: nothing here shows which of its functions are called"
               echo
               echo "\`README.md\` is the index, and says under \"Not here\" what could"
               echo "not be recorded. (\`upstream-compare.json\`, which it lists, is the"

@@ -84,10 +84,10 @@ make update-evidence ARGS="--base origin/main --out /tmp/evidence"
   builds, `upstream-files.md` every file of the range.
 - `other-git-deps/` holds the range of each git dependency from another
   repository: in upstream's own diff its bump is only a version number.
-- `lockfile.md` lists every other crate that moved, and that is all it can say
-  about a crate from crates.io. Read the changelog and the source of one that
-  does cryptography: a fix there reaches this package, and upstream's notes need
-  not mention it.
+- `lockfile.md` lists every other crate that moved, and `crate-changelogs.md`
+  holds what those compiled into a shipped library say of themselves. For one
+  that does cryptography read the source as well: a fix there reaches this
+  package, and upstream's notes need not mention it.
 
 For the crates' full source, clone upstream:
 
