@@ -22,6 +22,8 @@
 
 - **A repair that widens the hand-written API waits for a person** (`template/.github/workflows/repair-build.yml.jinja`, `template/.github/agent-prompts/repair-build.md`, `template/CONTRIBUTING.md.jinja`, `scripts/test_repair_build.py`) — the workflow measures whether the public API moved, but only in the generated bindings, and set the `needs-decision` label by that alone. Where the agent reported a new parameter in the Dart written by hand, the pull request got a remark and no label. The agent's word now sets it too. And the run's summary no longer says that the agent disagreed when it did not: it said so every time.
 
+- **The seed generator fails when it could not write a seed** (`template/rust/fuzz/examples/gen_corpus.rs`, `copier.yml`) — the stub printed "skip" and ended well, and its example dropped errors with `if let Ok`, so the warning the `Fuzz` workflow has for this never came. A target without its seeds runs all the same, and may never get past the first public key or MAC of an input. The stub passes errors on now, and is written once and left to the project from then on: every project adds to it, so changing it would have been a conflict in each. **A project that has a generator of its own keeps it unchanged**: see that it, too, ends with an error when a seed is missing.
+
 ## [4.31.0] - 2026-12-28
 
 ### Added

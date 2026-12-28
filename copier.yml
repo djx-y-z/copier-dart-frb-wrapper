@@ -38,11 +38,15 @@ _jinja_extensions:
 # own tests, and the coverage policy holds its own excuses. The harness and the
 # driver next to them are the template's, and stay under its management: they
 # are the app's half of what CI judges a run by.
+#
+# And the seed generator of the fuzz targets (enable_fuzzing): a stub that every
+# target of the project adds to.
 _skip_if_exists:
   - ".github/agent-prompts/changelog-scope.md"
   - "example/integration_test/{{ package_name }}_test.dart"
   - "example/integration_test/capabilities/init.dart"
   - "scripts/src/example_coverage_policy.dart"
+  - "rust/fuzz/examples/gen_corpus.rs"
 
 _exclude:
   - copier.yml
