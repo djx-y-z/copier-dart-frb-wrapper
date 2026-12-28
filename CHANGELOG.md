@@ -8,6 +8,8 @@
 
 - **`make test-web` runs the browser it names** (`template/Makefile.jinja`, `template/CLAUDE.md.jinja`, `scripts/test_web_browser.py`) — the test runner does not know which browser wasm-pack was asked for. It takes the first driver it finds in the environment, `GECKODRIVER` before `CHROMEDRIVER`, and wasm-pack only adds its own: with `GECKODRIVER` set, the tests for Chrome ran in Firefox, and passed. The recipe now clears the runner's variables first. A `CHROMEDRIVER` in the environment is used, as it was before; the documents said it was not. A new test runs the target with a stand-in for `wasm-pack`.
 
+- **The comment on `_nativeAssetId` says what the ID is for** (`template/lib/src/{{ package_name }}.dart.jinja`) — it said that Dart opens a library by it. The build hook registers the library under it, and nothing opens the library by it.
+
 ## [4.30.2] - 2026-12-27
 
 ### Fixed
