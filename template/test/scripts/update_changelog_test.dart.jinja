@@ -2757,11 +2757,13 @@ void _updateEvidenceTests() {
   });
 
   group('crateChangelogsFrom', () {
+    const source = 'registry+https://github.com/rust-lang/crates.io-index';
+    String entry(String name, String version) =>
+        '[[package]]\nname = "$name"\nversion = "$version"\n'
+        'source = "$source"\n';
     String lock(Map<String, List<String>> versions) => [
       for (final MapEntry(key: name, value: all) in versions.entries)
-        for (final version in all)
-          '[[package]]\nname = "$name"\nversion = "$version"\n'
-              'source = "registry+https://github.com/rust-lang/crates.io-index"\n',
+        for (final version in all) entry(name, version),
     ].join('\n');
 
     List<CrateChangelog> read(

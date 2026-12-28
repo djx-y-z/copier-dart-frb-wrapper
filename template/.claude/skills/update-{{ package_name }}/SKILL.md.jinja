@@ -200,8 +200,9 @@ make analyze
 
 Verify the AI-generated entry against YOUR findings from Step 1. The model read
 the release notes, the commit subjects and the patches of the crates this package
-builds, cut to a size limit. {{ 'Another crate' if crates_io else 'A crate' }} from crates.io reached it only as a version
-number, so what changed inside one is yours to add:
+builds, cut to a size limit. Of {{ 'another' if crates_io else 'a' }} crate from crates.io that moved and ships, it read
+the changelog the crate packs and none of the source, and where there is no
+changelog only the version number, so what changed inside one is yours to add:
 - Fix incorrect descriptions
 - Add breaking changes, workarounds, and security fixes you found in the diff
 - Leave the `{{ crate_name }}` line out of Highlights: `make release-frb` stamps
