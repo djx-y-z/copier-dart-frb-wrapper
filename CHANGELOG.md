@@ -14,6 +14,8 @@
 
 - **The entry of a template update stands where the documented order puts it** (`template/scripts/src/update_template.dart`, `template/scripts/src/update_changelog.dart.jinja`) — where `### For Contributors` had no `#### Changed`, the heading was added at the end, after `#### Fixed`. It now goes ahead of the first heading that comes later in the order, as the entry of an upstream update does.
 
+- **The changelog of a crate with C sources is read only where a shipped library is built from it** (`template/scripts/src/update_changelog.dart.jinja`) — every crate named `-src` that moved in `rust/Cargo.lock` counted as shipped. A lock file also holds some that no build uses, such as one behind a feature nobody turned on, or a second version of one, and their changelogs went to the model with the rest. The script now asks `cargo tree` about them, as it does about the other crates.
+
 ## [4.32.0] - 2026-12-28
 
 ### Added
