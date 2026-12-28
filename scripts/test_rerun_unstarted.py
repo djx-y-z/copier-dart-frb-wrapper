@@ -96,7 +96,7 @@ class Workflow(unittest.TestCase):
             for line in path.read_text().splitlines()
             if line.startswith("name: ")
         }
-        self.assertEqual(len(watched), 4, watched)
+        self.assertEqual(len(watched), 5, watched)
         self.assertEqual([name for name in watched if name not in names], [])
 
     def test_it_acts_on_failed_runs_alone_and_stops_after_five_restarts(self):

@@ -1,3 +1,13 @@
+## [Unreleased]
+
+### Added
+
+- **The crate's browser tests run in Firefox and in Safari** (`template/.github/workflows/{% if enable_web %}web-engines.yml{% endif %}.jinja`, `template/Makefile.jinja`, `template/.github/workflows/rerun-unstarted.yml.jinja`, `template/.github/rulesets/README.md.jinja`, `template/CLAUDE.md.jinja`, `template/CONTRIBUTING.md.jinja`, `.github/workflows/test.yml`) — CI ran them in Chrome alone, and each engine brings its own storage, locks, cryptography and WebAssembly. The new workflow `Web engines` runs them in the Firefox of the Ubuntu image and in the Safari of the macOS one, on pull requests and pushes to `main` that change `rust/`, the Makefile, an action or the workflow itself, and by hand. In a generated project with 54 such tests the Firefox job took two and a half minutes and the Safari job six. On a desk it is `make test-web WEB_BROWSER=firefox GECKODRIVER=/path/to/geckodriver`, and on a Mac, after `sudo safaridriver --enable`, `make test-web WEB_BROWSER=safari`. Safari's driver opens private windows only, where storage is kept in memory and takes no blobs. The two jobs are not required checks, and cannot be while the workflow is filtered by path. One that got no runner is run again, as in the other workflows.
+
+### Fixed
+
+- **`make test-web` runs the browser it names** (`template/Makefile.jinja`, `template/CLAUDE.md.jinja`, `scripts/test_web_browser.py`) — the test runner does not know which browser wasm-pack was asked for. It takes the first driver it finds in the environment, `GECKODRIVER` before `CHROMEDRIVER`, and wasm-pack only adds its own: with `GECKODRIVER` set, the tests for Chrome ran in Firefox, and passed. The recipe now clears the runner's variables first. A `CHROMEDRIVER` in the environment is used, as it was before; the documents said it was not. A new test runs the target with a stand-in for `wasm-pack`.
+
 ## [4.30.2] - 2026-12-27
 
 ### Fixed

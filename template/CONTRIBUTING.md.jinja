@@ -227,7 +227,8 @@ reverts it, which turns a red build into a red build nobody can reproduce.
 {%- if enable_web %}
 5. If you touched a `cfg(target_arch = "wasm32")` branch, run `make test-web` —
    nothing else runs the crate's own browser tests, and it needs a chromedriver:
-   `make test-web CHROMEDRIVER=/path/to/chromedriver`
+   `make test-web CHROMEDRIVER=/path/to/chromedriver`. CI runs them in Firefox
+   and Safari too, and so does `WEB_BROWSER=firefox` or `WEB_BROWSER=safari` here
 6. Update documentation if needed
 7. Update CHANGELOG.md with your changes
 8. Submit a pull request
