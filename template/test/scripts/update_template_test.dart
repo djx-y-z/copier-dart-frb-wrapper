@@ -918,6 +918,94 @@ void main() {
       expect(prompt, contains('THE TEMPLATE CHANGELOG'));
       expect(prompt, contains('"<<<<<<< before updating"'));
     });
+
+    test('keeps the conflicts out of the entry, in a field of their own', () {
+      final prompt = templateEntryPrompt(
+        fromVersion: 'v1',
+        toVersion: 'v2',
+        templateChangelog: '',
+        updateDiff: '',
+        currentChangelog: '',
+      );
+      expect(prompt, contains('EXACTLY TWO string fields'));
+      expect(prompt, contains('- "conflicts": '));
+      expect(prompt, contains('does not say that a file was conflicted'));
+      expect(prompt, isNot(contains('Name it as')));
+    });
+  });
+
+  group('templateEntryFrom', () {
+    test('the entry, and what it says of the conflicts', () {
+      expect(
+        templateEntryFrom(
+          r'{"entry": "- **adopted** — x\n", "conflicts": "- `a`: b"}',
+          fallback: 'FALLBACK',
+        ),
+        (entry: '- **adopted** — x', conflicts: '- `a`: b'),
+      );
+    });
+
+    test('the fallback, and never the raw answer', () {
+      for (final answer in [
+        'no JSON at all',
+        '{"entry": "  "}',
+        '{"entry": 1, "conflicts": 2}',
+        '{"changed": "- x"}',
+      ]) {
+        expect(templateEntryFrom(answer, fallback: 'FALLBACK'), (
+          entry: 'FALLBACK',
+          conflicts: '',
+        ), reason: answer);
+      }
+    });
+  });
+
+  group('conflictNotesFrom', () {
+    test('a note for each conflicted file, a wrapped one on one line', () {
+      expect(
+        conflictNotesFrom(
+          '- `CLAUDE.md`: adds the browsers of `make test-web`\n'
+          '  and how to pin a driver.\n'
+          '\n'
+          '- `lib/a.dart` — renames the class.\n'
+          '* `Makefile` - pins a tool.\n',
+          ['CLAUDE.md', 'Makefile', 'lib/a.dart'],
+        ),
+        {
+          'CLAUDE.md':
+              'adds the browsers of `make test-web` and how to pin a driver.',
+          'lib/a.dart': 'renames the class.',
+          'Makefile': 'pins a tool.',
+        },
+      );
+    });
+
+    test('nothing about a file that is not conflicted', () {
+      expect(
+        conflictNotesFrom(
+          'Two files are conflicted.\n'
+          '- `other.yml`: this one is not,\n'
+          '  whatever the next line says.\n'
+          '- `Makefile`:\n',
+          ['Makefile'],
+        ),
+        isEmpty,
+      );
+      expect(conflictNotesFrom('', ['Makefile']), isEmpty);
+    });
+  });
+
+  test('inertMarkdown leaves prose that does nothing on GitHub', () {
+    expect(
+      inertMarkdown('<details> & <!-- @someone closes #12, `<a> @b #3` & #x'),
+      '&lt;details> &amp; &lt;!-- &#64;someone closes &#35;12, '
+      '`<a> @b #3` &amp; #x',
+    );
+    expect(inertMarkdown('mail@example.com'), 'mail&#64;example.com');
+    // No code span on GitHub: runs of another length, and an escaped one.
+    expect(inertMarkdown('```x #1`` y`'), '```x &#35;1`` y`');
+    expect(inertMarkdown(r'\`#1`'), r'\`&#35;1`');
+    expect(inertMarkdown('``a ``` #1`` #2'), '``a ``` #1`` &#35;2');
   });
 
   group('writeUpdateGitHubOutputs', () {
@@ -936,16 +1024,48 @@ void main() {
       List<DuplicatedText> duplicates = const [],
       String duplicatesError = '',
       List<String> partlyShown = const [],
+      List<String> conflicts = const [],
+      Map<String, String> conflictNotes = const {},
     }) => TemplateUpdateResult(
       fromVersion: 'v1.0.0',
       toVersion: 'v1.1.0',
       commitLanded: true,
-      conflicts: const [],
+      aiProvider: 'some/model',
+      conflicts: conflicts,
+      conflictNotes: conflictNotes,
       changelogUpdated: false,
       duplicates: duplicates,
       duplicatesError: duplicatesError,
       partlyShown: partlyShown,
     );
+
+    test('lists the conflicted files, with what the template offers', () {
+      expect(outputsFor(result()), contains('conflict_files=\n'));
+      expect(
+        outputsFor(result(conflicts: ['Makefile', 'a.yml'])),
+        contains(
+          'conflict_files<<CONFLICTS_EOF\n- `Makefile`\n- `a.yml`\n'
+          'CONFLICTS_EOF\n',
+        ),
+      );
+      expect(
+        outputsFor(
+          result(
+            conflicts: ['Makefile', 'a.yml'],
+            conflictNotes: {'a.yml': 'closes #1, <b>'},
+          ),
+        ),
+        contains(
+          'conflict_files<<CONFLICTS_EOF\n'
+          '- `Makefile`\n'
+          '- `a.yml`: closes &#35;1, &lt;b>\n'
+          '\n'
+          'After a path: what the template offers there, in the words of '
+          '`some/model`. The CHANGELOG entry leaves it out.\n'
+          'CONFLICTS_EOF\n',
+        ),
+      );
+    });
 
     test('names the files the model read the beginning of', () {
       expect(outputsFor(result()), contains('partly_shown=\n'));

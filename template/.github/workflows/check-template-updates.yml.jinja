@@ -414,7 +414,7 @@ jobs:
             2. **Read the diff, not just the summary.** A template release
                describes changes for every project generated from it; parts of
                it can arrive as a no-op here.
-            3. ${{"{{"}} steps.update.outputs.has_conflicts == 'true' && '**Resolve the conflicts listed above**, then mark this PR ready for review.' || 'Check that nothing project-specific was overwritten.' {{"}}"}}
+            3. ${{"{{"}} steps.update.outputs.has_conflicts == 'true' && '**Resolve the conflicts listed above**, add to the CHANGELOG entry what you adopted from those files, which it leaves out, then mark this PR ready for review.' || 'Check that nothing project-specific was overwritten.' {{"}}"}}
             ${{"{{"}} steps.update.outputs.has_duplicates == 'true' && '4. **Remove the text merged in twice**, listed above: keep one copy of each.' || '' {{"}}"}}
 
             ### Links

@@ -55,6 +55,7 @@ class TemplateUpdateResult {
     required this.commitLanded,
     required this.conflicts,
     required this.changelogUpdated,
+    this.conflictNotes = const {},
     this.duplicates = const [],
     this.duplicatesError = '',
     this.changelogError = '',
@@ -74,6 +75,10 @@ class TemplateUpdateResult {
 
   /// Repository-relative paths copier could not merge, sorted.
   final List<String> conflicts;
+
+  /// What the template's side offers in each of [conflicts], by path, as the
+  /// model that wrote the entry put it. The entry itself leaves them out.
+  final Map<String, String> conflictNotes;
 
   /// Files in which the merge put the same text in twice, sorted by path.
   final List<DuplicatedText> duplicates;
@@ -115,6 +120,7 @@ class TemplateUpdateResult {
     'commit_landed': commitLanded,
     'has_conflicts': hasConflicts,
     'conflicts': conflicts,
+    'conflict_notes': conflictNotes,
     'has_duplicates': hasDuplicates,
     'duplicates': [for (final d in duplicates) d.toJson()],
     'duplicates_checked': duplicatesChecked,
@@ -1150,6 +1156,9 @@ const _templateEntryFields = <String, String>{
   'entry':
       'One top-level Markdown list item for "### For Contributors" → '
       '"#### Changed", with its indented continuation lines.',
+  'conflicts':
+      'One line for each file marked conflicted, "- `path`: " and what the '
+      "template's side would change there. An empty string when none is.",
 };
 
 /// Asks the configured AI model to write the CHANGELOG entry for this adoption.
@@ -1160,8 +1169,9 @@ const _templateEntryFields = <String, String>{
 /// it, while the diff shows the subset that actually landed in this one — the
 /// rest arrives as a no-op and must not be announced as a change.
 ///
-/// Returns the entry and the model that wrote it.
-Future<({String entry, AiModel model})> generateTemplateChangelogEntry({
+/// Returns what the model wrote, see [templateEntryFrom], and the model.
+Future<({TemplateEntry written, AiModel model})>
+generateTemplateChangelogEntry({
   required String fromVersion,
   required String toVersion,
   required String templateRepo,
@@ -1185,22 +1195,39 @@ Future<({String entry, AiModel model})> generateTemplateChangelogEntry({
     jsonFields: _templateEntryFields,
   );
 
-  final entry = decodeAiJsonObject(response.text)?['entry'];
-  if (entry is String && entry.trim().isNotEmpty) {
-    return (entry: entry.trimRight(), model: response.model);
-  }
-
-  // A fixed, honest entry beats a malformed one: the adoption is real even
-  // when the model's output is not usable, and the pull request says the entry
-  // needs writing. Nothing is salvaged from the raw answer — a truncated or
-  // field-less response reaching CHANGELOG.md verbatim is the failure this
-  // guards against.
   return (
-    entry:
-        '- **copier template adopted: $fromVersion → $toVersion** — see the '
-        'template changelog for this range ([compare]($compareUrl)). This '
-        'entry was not generated automatically and needs writing.',
+    written: templateEntryFrom(
+      response.text,
+      fallback:
+          '- **copier template adopted: $fromVersion → $toVersion** — see the '
+          'template changelog for this range ([compare]($compareUrl)). This '
+          'entry was not generated automatically and needs writing.',
+    ),
     model: response.model,
+  );
+}
+
+/// What the model wrote of an adoption: the CHANGELOG entry, and what it says
+/// of the conflicted files, see [conflictNotesFrom].
+typedef TemplateEntry = ({String entry, String conflicts});
+
+/// The [TemplateEntry] in a model's [answer], with [fallback] for an entry it
+/// does not hold.
+///
+/// A fixed, honest entry beats a malformed one: the adoption is real even when
+/// the model's output is not usable, and the entry itself says it needs
+/// writing. Nothing is salvaged from the raw answer — a truncated or field-less
+/// response reaching CHANGELOG.md verbatim is the failure this guards against.
+/// Pure; exposed for testing.
+TemplateEntry templateEntryFrom(String answer, {required String fallback}) {
+  final fields = decodeAiJsonObject(answer);
+  final entry = fields?['entry'];
+  final conflicts = fields?['conflicts'];
+  return (
+    entry: entry is String && entry.trim().isNotEmpty
+        ? entry.trimRight()
+        : fallback,
+    conflicts: conflicts is String ? conflicts : '',
   );
 }
 
@@ -1229,10 +1256,14 @@ $updateDiff
 $styleContext
 
 ## Your task
-Return a JSON object with EXACTLY ONE string field, "entry": a single Markdown
-list item to file under "### For Contributors" → "#### Changed".
+Return a JSON object with EXACTLY TWO string fields:
+- "entry": a single Markdown list item to file under "### For Contributors" →
+  "#### Changed".
+- "conflicts": for the person who resolves the conflicts, one line for each file
+  marked conflicted, "- `path`: " and one sentence on what the template's side
+  would change there. Empty when no file is marked conflicted.
 
-## Rules
+## Rules for the entry
 1. The first line must start exactly with:
    "- **copier template adopted: $fromVersion → $toVersion** — "
    using a real em-dash, then a short summary of what the adoption changes here.
@@ -1251,9 +1282,10 @@ list item to file under "### For Contributors" → "#### Changed".
 5. A file marked conflicted holds both sides between copier's markers: this
    project's lines between "<<<<<<< before updating" and "=======", the
    template's between "=======" and ">>>>>>> after updating". Neither side is
-   the outcome: a person resolves the file before this merges. Name it as
-   conflicted and say what the template's side offers; do not describe either
-   side as adopted.
+   the outcome: a person resolves the file before this merges, and the entry is
+   read long after that. So the entry says nothing of what stands between the
+   markers, and does not say that a file was conflicted. That goes into
+   "conflicts". What the same patch changes outside the markers did land here.
 6. Name concrete files and settings, in backticks. Explain WHY a change matters,
    not just what moved — match the density of the existing entries above.
 7. No headings, no nested bullet list, no trailing blank line. One list item.
@@ -1263,6 +1295,42 @@ list item to file under "### For Contributors" → "#### Changed".
 Return ONLY valid JSON, no markdown code fences.
 ''';
 }
+
+/// What the model says of each of the [conflicts], by path, from its lines
+/// "- `path`: …" in [text]. A line about any other path is dropped: the pull
+/// request lists the files copier left conflicted, and those alone. Pure;
+/// exposed for testing.
+Map<String, String> conflictNotesFrom(String text, List<String> conflicts) {
+  final notes = <String, String>{};
+  final item = RegExp(r'^\s*[-*]\s+`([^`]+)`\s*(?::|—|-)\s*(.*)$');
+  String? path;
+  for (final line in const LineSplitter().convert(text)) {
+    final match = item.firstMatch(line);
+    if (match != null) {
+      path = conflicts.contains(match[1]) ? match[1] : null;
+      if (path != null) notes[path] = match[2]!.trim();
+    } else if (path != null && line.trim().isNotEmpty) {
+      notes[path] = '${notes[path]} ${line.trim()}'.trim();
+    }
+  }
+  return notes..removeWhere((_, note) => note.isEmpty);
+}
+
+/// A model's [prose] as Markdown that stays prose in the description of a pull
+/// request: no tag that hides the rest, no mention, and no `#12`, which after a
+/// word like "closes" would close that issue at the merge. Code spans are left
+/// as they are: a run of backticks up to the next one of the same length. Pure;
+/// exposed for testing.
+String inertMarkdown(String prose) => prose.replaceAllMapped(
+  RegExp(r'(?<![\\`])(`+)(?!`)[^\n]*?(?<!`)\1(?!`)|&|<|@(?=\w)|#(?=\d)'),
+  (match) => switch (match[0]!) {
+    '&' => '&amp;',
+    '<' => '&lt;',
+    '@' => '&#64;',
+    '#' => '&#35;',
+    final code => code,
+  },
+);
 
 /// Applies the update end to end and returns what happened.
 ///
@@ -1373,6 +1441,7 @@ Future<TemplateUpdateResult> applyTemplateUpdate({
   var changelogError = '';
   var aiProvider = '';
   var partlyShown = const <String>[];
+  var conflictNotes = const <String, String>{};
 
   if (skipChangelog) {
     changelogError = 'skipped by request';
@@ -1405,11 +1474,12 @@ Future<TemplateUpdateResult> applyTemplateUpdate({
       );
       aiProvider = generated.model.id;
       partlyShown = updateDiff.partlyShown;
+      conflictNotes = conflictNotesFrom(generated.written.conflicts, conflicts);
 
       changelogFile.writeAsStringSync(
         insertContributorChangelogEntry(
           currentChangelog: currentChangelog,
-          entry: generated.entry,
+          entry: generated.written.entry,
         ),
       );
       changelogUpdated = true;
@@ -1425,6 +1495,7 @@ Future<TemplateUpdateResult> applyTemplateUpdate({
     toVersion: toVersion,
     commitLanded: commitLanded,
     conflicts: conflicts,
+    conflictNotes: conflictNotes,
     duplicates: duplicateCheck.found,
     duplicatesError: duplicateCheck.error,
     changelogUpdated: changelogUpdated,
@@ -1464,8 +1535,24 @@ void writeUpdateGitHubOutputs({
   } else {
     buffer
       ..writeln('conflict_files<<CONFLICTS_EOF')
-      ..writeln(result.conflicts.map((p) => '- `$p`').join('\n'))
-      ..writeln('CONFLICTS_EOF');
+      ..writeln(
+        [
+          for (final path in result.conflicts)
+            if (result.conflictNotes[path] case final note?)
+              '- `$path`: ${inertMarkdown(note)}'
+            else
+              '- `$path`',
+        ].join('\n'),
+      );
+    if (result.conflictNotes.isNotEmpty) {
+      buffer
+        ..writeln()
+        ..writeln(
+          'After a path: what the template offers there, in the words of '
+          '`${result.aiProvider}`. The CHANGELOG entry leaves it out.',
+        );
+    }
+    buffer..writeln('CONFLICTS_EOF');
   }
 
   if (result.duplicates.isEmpty) {
