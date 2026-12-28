@@ -1,4 +1,4 @@
-## [Unreleased]
+## [4.32.0] - 2026-12-28
 
 ### Added
 
@@ -1967,7 +1967,8 @@
 - Security policy template
 - Git hooks for pre-commit checks
 
-[Unreleased]: https://github.com/djx-y-z/copier-dart-frb-wrapper/compare/v4.31.0...HEAD
+[Unreleased]: https://github.com/djx-y-z/copier-dart-frb-wrapper/compare/v4.32.0...HEAD
+[4.32.0]: https://github.com/djx-y-z/copier-dart-frb-wrapper/compare/v4.31.0...v4.32.0
 [4.31.0]: https://github.com/djx-y-z/copier-dart-frb-wrapper/compare/v4.30.2...v4.31.0
 [4.30.2]: https://github.com/djx-y-z/copier-dart-frb-wrapper/compare/v4.30.1...v4.30.2
 [4.30.1]: https://github.com/djx-y-z/copier-dart-frb-wrapper/compare/v4.30.0...v4.30.1
