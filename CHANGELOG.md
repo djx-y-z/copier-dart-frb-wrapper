@@ -1,3 +1,23 @@
+## [Unreleased]
+
+### Added
+
+- **The pull request of a template update names the changed files the package ships** (`template/scripts/src/update_template.dart`, `template/.github/workflows/check-template-updates.yml.jinja`, `template/.claude/skills/update-template/SKILL.md`, `scripts/test_update_pull_requests.py`) — whether the entry belongs under `### For Users` is for a person to say, and they had to find these files among all the others. It lists what changed in `lib/`, `hook/`, `pubspec.yaml` and the sources of the native binary, or says that nothing did. How that binary is built, in the `Makefile` or a workflow, can reach users too; most changes there do not, so the pull request says that they are not counted.
+
+### Changed
+
+- **What a template update left conflicted is described in its pull request, not in the CHANGELOG entry** (`template/scripts/src/update_template.dart`, `template/.github/workflows/check-template-updates.yml.jinja`, `template/.claude/skills/update-template/SKILL.md`) — the entry said of each conflicted file what the template offered and that a person had to decide. That is true until the conflicts are settled, and the entry is read after that, so those lines had to be taken out by hand. The model now writes them into a field of their own, and the pull request shows each after the path of its file. The entry says nothing about what the conflicts left open: whoever settles them adds what was adopted, and the pull request asks for it.
+
+- **The AI review says when a defect cannot happen in this repository today** (`template/.github/agent-prompts/pr-review.md`) — it marked a finding `blocking` that needed a crate the repository does not have. It had searched for the crate and found none, and did not say so. Such a finding is now a `note` that names what is missing. What a user of the package can pass in or do never counts as missing.
+
+### Fixed
+
+- **The AI entry of a template update is written from all the patches** (`template/scripts/src/update_template.dart`, `template/.github/workflows/check-template-updates.yml.jinja`, `template/.claude/skills/update-template/SKILL.md`) — the model was shown the first 8 000 characters of a file's patch, the shortest patches first, and none once 80 000 characters were in. The longest patch is the largest change, so that is what it did not see: on an update whose news was in two files, the entry named the two and could not say what had changed in them. It now gets every patch, up to 200 000 characters together. Of 50 updates of one project two are larger, and there the longest patches are cut, all at the same length. The pull request names the files that were cut, and the entry no longer talks about it.
+
+- **The entry of a template update stands where the documented order puts it** (`template/scripts/src/update_template.dart`, `template/scripts/src/update_changelog.dart.jinja`) — where `### For Contributors` had no `#### Changed`, the heading was added at the end, after `#### Fixed`. It now goes ahead of the first heading that comes later in the order, as the entry of an upstream update does.
+
+- **The changelog of a crate with C sources is read only where a shipped library is built from it** (`template/scripts/src/update_changelog.dart.jinja`) — every crate named `-src` that moved in `rust/Cargo.lock` counted as shipped. A lock file also holds some that no build uses, such as one behind a feature nobody turned on, or a second version of one, and their changelogs went to the model with the rest. The script now asks `cargo tree` about them, as it does about the other crates.
+
 ## [4.32.0] - 2026-12-28
 
 ### Added
