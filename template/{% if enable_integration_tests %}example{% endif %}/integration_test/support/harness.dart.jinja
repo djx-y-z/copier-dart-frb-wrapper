@@ -41,8 +41,8 @@ Future<void> withinLimit(Duration limit, Future<void> Function() body) =>
 /// self-test first when the build asks for it, so that the run stops at once,
 {%- if enable_web %}
 /// then [capabilities], which declares every [capability], on the web with a check
-/// of the module's download before them and one of its functions after them, then
-/// the check that each of them ran.
+/// of the module's download before them and two of what other pages can reach after
+/// them, then the check that each of them ran.
 {%- else %}
 /// then [capabilities], which declares every [capability], then the check that
 /// each of them ran.
@@ -63,7 +63,10 @@ void declareCapabilities({
 {%- endif %}
   capabilities();
 {%- if enable_web %}
-  if (kIsWeb) _pageThatIsGoneFreesNothing();
+  if (kIsWeb) {
+    _pageThatIsGoneFreesNothing();
+    _callsComeToThisPageAlone();
+  }
 {%- endif %}
   _capabilitiesAllRan(binding);
 }
@@ -164,6 +167,15 @@ void _pageThatIsGoneFreesNothing() {
       callByName(function, 0);
       expect(() => free(function, 0), reachesTheModule, reason: function);
     }
+  });
+}
+
+/// Declares the check that the calls Rust makes to Dart come to this page and to no
+/// other tab of the site: the name of their channel is random, and
+/// flutter_rust_bridge's own is the same in every tab.
+void _callsComeToThisPageAlone() {
+  capability("no other tab gets this page's calls from Rust", () async {
+    expect(channelOfCalls, matches(RegExp(r'^\d+(-\d+){3}$')));
   });
 }
 

@@ -29,6 +29,14 @@ void free(String function, int address) {
   (bindings as FreeingFunctions).free(function, address);
 }
 
+/// The name of the channel that brings this page the calls Rust makes to Dart.
+String get channelOfCalls {
+  // The analyzer takes the port for the VM's, which is no JS object.
+  final Object port =
+      (RustLib.instance.api as RustLibApiImpl).portManager.dartHandlerPort;
+  return ((port as JSObject)['name']! as JSString).toDart;
+}
+
 /// Makes the next download hang whose address ends in [end], as on a network that has
 /// gone quiet, and completes once it does.
 Future<void> hangNextDownload(String end) {

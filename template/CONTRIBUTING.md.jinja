@@ -671,8 +671,8 @@ A pull request that edits one of them is wrong by construction, which is why
 Dependabot is told to leave `flutter_rust_bridge` alone.
 {%- if enable_web %} Read `loadWebModule` in
 `lib/src/platform/platform_web.dart` against the new version's own loader too, and
-`lib/src/platform/rust_api_web.dart` against `BaseEntrypoint.initImpl`, as their
-comments ask.
+`lib/src/platform/rust_api_web.dart` against `BaseEntrypoint.initImpl`,
+`PortManager` and `BaseLazyPortManager`, as their comments ask.
 {%- endif %}
 
 ## Makefile Commands Reference

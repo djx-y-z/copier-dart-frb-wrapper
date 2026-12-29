@@ -10,6 +10,8 @@ void callByName(String function, int address) => _none();
 
 void free(String function, int address) => _none();
 
+String get channelOfCalls => _none();
+
 Future<void> hangNextDownload(String end) => _none();
 
 Future<void> loadModuleAgain() => _none();

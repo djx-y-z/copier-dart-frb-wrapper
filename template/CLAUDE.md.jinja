@@ -159,7 +159,10 @@ module, and only this page's bindings have them. `make codegen` writes the list
 they need, one function for each type that Rust hands out, into
 `rust_api_web_generated.dart` beside it, and `test/platform/rust_api_web_test.dart`
 compares that list with the bindings. It is not under `lib/src/rust/` because `make
-release` holds that folder to the tag of the native crate.
+release` holds that folder to the tag of the native crate. `rust_api_web.dart` also
+gives each page a channel of its own for the calls that Rust makes to Dart.
+flutter_rust_bridge gives it the same name in every tab, so these calls came to all of
+them. A `StreamSink` still has that fault.
 {% endif %}
 ⚠ **`make build` stamps the host library{% if enable_web %} the same way,{% endif %} in
 `rust/target/release/.crate-version`, and the hook refuses a local library
