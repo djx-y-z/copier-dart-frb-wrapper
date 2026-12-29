@@ -367,9 +367,17 @@ setup-repo-protections:
 # Code Generation
 # =============================================================================
 
+{% if enable_web -%}
+# After the bindings, the list lib/src/platform/rust_api_web.dart needs from them:
+# see scripts/src/rust_api_web.dart. test/platform/rust_api_web_test.dart compares
+# the two, so a list that was not written again fails `make test`.
+{% endif -%}
 codegen: setup-frb-codegen
 	@touch .skip_{{ package_name }}_hook
 	@flutter_rust_bridge_codegen generate $(ARGS); ret=$$?; rm -f .skip_{{ package_name }}_hook; exit $$ret
+{%- if enable_web %}
+	@$(FVM) dart scripts/generate_rust_api_web.dart
+{%- endif %}
 
 # Alias for codegen (common shorthand)
 regen: codegen

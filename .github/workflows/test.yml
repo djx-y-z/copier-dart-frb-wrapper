@@ -96,7 +96,12 @@ jobs:
           dest="$RUNNER_TEMP/render-noweb"
           for f in scripts/web_module.dart scripts/src/web_module.dart \
               test/scripts/web_module_test.dart wasm \
-              .github/workflows/web-engines.yml; do
+              .github/workflows/web-engines.yml \
+              lib/src/platform/rust_api.dart lib/src/platform/rust_api_io.dart \
+              lib/src/platform/rust_api_web.dart \
+              scripts/generate_rust_api_web.dart scripts/src/rust_api_web.dart \
+              test/scripts/rust_api_web_test.dart \
+              test/platform/rust_api_web_test.dart; do
             if [ -e "$dest/$f" ]; then
               echo "::error::$f was rendered without Web support"
               exit 1
@@ -107,7 +112,8 @@ jobs:
           if grep -rq -e fetch-web -e verify-web -e restore-web -e web_module \
               -e wasm/ -e test-web -e web-engines -e 'Web engines' \
               "$dest/Makefile" "$dest/.github" "$dest/scripts" \
-              "$dest/pubspec.yaml" "$dest/.gitattributes" "$dest/.pubignore"; then
+              "$dest/pubspec.yaml" "$dest/.gitattributes" "$dest/.pubignore" ||
+              grep -rq -e rust_api -e rustApi "$dest/Makefile" "$dest/scripts" "$dest/lib"; then
             echo "::error::Something of the web is still referenced without Web support"
             exit 1
           fi
@@ -249,9 +255,12 @@ jobs:
           fi
           grep -q 'name: Integration (Web)' "$on/.github/workflows/integration-reusable.yml"
           grep -q '^test-example-web:' "$on/Makefile"
+          grep -q 'in freeingFunctions' "$on/example/integration_test/support/harness.dart"
+          test -e "$on/example/integration_test/support/web_module_web.dart"
           if grep -q 'name: Integration (Web)' "$noweb/.github/workflows/integration-reusable.yml" ||
-              grep -q -e test-example-web -e build-web "$noweb/Makefile"; then
-            echo "::error::The web job or its targets are rendered without Web support"
+              grep -q -e test-example-web -e build-web "$noweb/Makefile" ||
+              grep -rq -e web_module -e kIsWeb "$noweb/example/integration_test"; then
+            echo "::error::The web job, its targets or its tests are rendered without Web support"
             exit 1
           fi
 
@@ -410,7 +419,7 @@ jobs:
               scripts/verify_example_coverage.dart scripts/verify_example_library.dart
           fi
           if [ -e scripts/web_module.dart ]; then
-            dart analyze scripts/web_module.dart
+            dart analyze scripts/web_module.dart scripts/generate_rust_api_web.dart
           fi
           tests=(
             test/scripts/upstream_source_test.dart
@@ -436,7 +445,7 @@ jobs:
           fi
           # Rendered only with Web support on.
           if [ -e test/scripts/web_module_test.dart ]; then
-            tests+=(test/scripts/web_module_test.dart)
+            tests+=(test/scripts/web_module_test.dart test/scripts/rust_api_web_test.dart)
           fi
           # Rendered only with the integration tests on.
           for t in test/scripts/example_coverage_test.dart \
