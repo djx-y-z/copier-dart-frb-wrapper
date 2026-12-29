@@ -28,6 +28,7 @@ Development scripts for managing the {{ package_name }} Dart package.
 | `check_template_updates.dart` | Check for new copier template version | `make check-template-updates` |
 | `update_template.dart` | Apply a template update | `make update-template` |
 {%- if enable_web %}
+| `generate_rust_api_web.dart` | List the functions that free an object on the web, from the bindings | `make codegen` |
 | `web_module.dart` | Install and check the web module committed in `wasm/` | `make fetch-web`, `make verify-web`, `make verify-web-release`, `make check-web` |
 {%- endif %}
 {%- if enable_integration_tests %}

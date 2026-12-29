@@ -1,4 +1,5 @@
-"""The glibc floor of `verify_release_artifacts.py`, on ELF files made here.
+"""The glibc floor of `verify_release_artifacts.py`, on ELF files made here, and
+what it says of a web module's tables.
 
 The script is rendered per project, so it is rendered here too, by hand: the
 one answer it takes, and the lines a project with Web support gets.
@@ -43,7 +44,19 @@ def elf(*strings, needed="libc.so.6"):
     return bytes(header) + segment + dynamic + table
 
 
-class GlibcFloor(unittest.TestCase):
+def wasm(*tables):
+    """A module of a type section, too long for a length of one byte, and `tables`."""
+    types = b"\x01\x81\x01\x2a" + b"\x60\x00\x00" * 42 + b"\x60\x00"
+    section = bytes([len(tables)]) + b"".join(tables)
+    return b"\x00asm\x01\0\0\0" + types + bytes([4, len(section)]) + section + b"\x0a\x01\x00"
+
+
+# As wasm-bindgen's modules have them: 300 functions and no more, then 128
+# references to JS objects, with no limit.
+FUNCTIONS, REFERENCES = b"\x70\x01\xac\x02\xac\x02", b"\x6f\x00\x80\x01"
+
+
+class ReleaseCheck(unittest.TestCase):
     def check(self, floor, data, slug="linux-x86_64"):
         """What the check complains of, and what it prints."""
         names = rendered(floor)
@@ -54,6 +67,26 @@ class GlibcFloor(unittest.TestCase):
             names["check"](slug, path, names["EXPECTED"][slug], report)
         return report, printed.getvalue()
 
+
+class WebModule(ReleaseCheck):
+    def test_a_table_of_references_is_refused(self):
+        for tables in ([FUNCTIONS, REFERENCES], [REFERENCES, FUNCTIONS], [REFERENCES]):
+            report, _ = self.check("", wasm(*tables), slug="wasm32")
+            self.assertEqual(len(report), 1, report)
+            self.assertIn("Safari 15.0 to 16.3", report[0])
+
+    def test_tables_of_functions_pass(self):
+        for tables in ([FUNCTIONS], [FUNCTIONS, FUNCTIONS], []):
+            report, printed = self.check("", wasm(*tables), slug="wasm32")
+            self.assertEqual(report, [])
+            self.assertIn("wasm v1", printed)
+
+    def test_and_so_does_a_module_without_a_table(self):
+        report, _ = self.check("", b"\x00asm\x01\0\0\0", slug="wasm32")
+        self.assertEqual(report, [])
+
+
+class GlibcFloor(ReleaseCheck):
     def test_a_newer_glibc_than_the_readme_names_is_refused(self):
         report, printed = self.check("2.34", elf("GLIBC_2.2.5", "GLIBC_2.38", "GLIBC_2.17"))
         self.assertEqual(len(report), 1, report)

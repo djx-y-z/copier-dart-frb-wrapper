@@ -212,6 +212,10 @@ copies into the Dart output verbatim. Commit the result: the bindings are
 checked in, CI compares them against what codegen produces, and the runtime
 asserts that its own flutter_rust_bridge version equals the one recorded in
 them.
+{%- if enable_web %} `make codegen` also writes one file outside of that folder,
+`lib/src/platform/rust_api_web_generated.dart`, a list taken from the web
+bindings. Commit it with them: `make test` compares the two.
+{%- endif %}
 
 Never hand-edit a generated file to fix a build. The next `make codegen`
 reverts it, which turns a red build into a red build nobody can reproduce.
@@ -666,8 +670,9 @@ cargo manifest that carries one and `frb_version` in `.copier-answers.yml` — t
 A pull request that edits one of them is wrong by construction, which is why
 Dependabot is told to leave `flutter_rust_bridge` alone.
 {%- if enable_web %} Read `loadWebModule` in
-`lib/src/platform/platform_web.dart` against the new version's own loader too, as
-its comment asks.
+`lib/src/platform/platform_web.dart` against the new version's own loader too, and
+`lib/src/platform/rust_api_web.dart` against `BaseEntrypoint.initImpl`,
+`PortManager` and `BaseLazyPortManager`, as their comments ask.
 {%- endif %}
 
 ## Makefile Commands Reference
